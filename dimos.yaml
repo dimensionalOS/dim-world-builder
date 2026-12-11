@@ -1,7 +1,8 @@
 # the app's contract with Desktop: https://github.com/dimensionalOS/dimos-desktop-releases/blob/main/docs/create-apps/index.md
 title: World Builder
 version: "0.4.5"
-spec-version: v1.5
+spec-version: v1.9
+theme: 2 # reads only the --dimos-desktop--… theme variables, so Desktop serves /theme.css without the old short-name aliases
 uses:
     "@desktop-gateway":
         # what this server reads of DIMOS_APP; `app check` says when Desktop doesn't set one, and a launch that

@@ -85,9 +85,9 @@ const section: React.CSSProperties = {
 };
 const heading: React.CSSProperties = {
   fontSize: 11,
-  textTransform: "var(--label-case)" as React.CSSProperties["textTransform"],
-  letterSpacing: "var(--track-label)",
-  color: "var(--muted-fg)",
+  textTransform: "var(--dimos-desktop--text--label-case)" as React.CSSProperties["textTransform"],
+  letterSpacing: "var(--dimos-desktop--text--label-track)",
+  color: "var(--dimos-desktop--primary--fg--muted)",
   margin: "6px 0 0",
 };
 
@@ -508,12 +508,12 @@ function Swatches({ value, onChange }: { value: Rgb; onChange: (c: Rgb) => void 
           style={{
             width: 24,
             height: 24,
-            borderRadius: "var(--radius-sm)",
+            borderRadius: "var(--dimos-desktop--effect--radius-sm)",
             // the world's paint, shown as itself
             background: new THREE.Color(...color).getStyle(),
             border: color.every((c, i) => c === value[i])
-              ? "2px solid var(--primary)"
-              : "1px solid var(--border)",
+              ? "2px solid var(--dimos-desktop--primary--fg--accent)"
+              : "1px solid var(--dimos-desktop--line--normal)",
             cursor: "pointer",
           }}
         />
@@ -903,7 +903,7 @@ function RoomEditor({ item }: { item: Extract<Item, { kind: "room" }> }) {
             flexDirection: "column",
             gap: 6,
             paddingBottom: 6,
-            borderBottom: "1px solid var(--hair)",
+            borderBottom: "1px solid var(--dimos-desktop--line--hair)",
           }}
         >
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>

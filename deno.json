@@ -24,8 +24,8 @@
     "vite": "npm:vite@^7.1.0",
     "vitest": "npm:vitest@^3.2.4",
     "vitest/": "npm:/vitest@^3.2.4/",
-    "dimos-react": "https://raw.githubusercontent.com/dimensionalOS/dimos-react/v0.3.7/src/index.ts",
-    "dimos-react/three": "https://raw.githubusercontent.com/dimensionalOS/dimos-react/v0.3.7/src/three.ts"
+    "dimos-react": "https://raw.githubusercontent.com/dimensionalOS/dimos-react/v0.4.0/src/index.ts",
+    "dimos-react/three": "https://raw.githubusercontent.com/dimensionalOS/dimos-react/v0.4.0/src/three.ts"
   },
   "compilerOptions": {
     "jsx": "react-jsx",

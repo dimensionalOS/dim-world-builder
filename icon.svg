@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="5.5 5.5 53 53" width="64" height="64" role="img" aria-label="World Builder">
-  <!-- dimOS app icon set v6: dark glass tile tinted to the glyph, neon gradient glyph with a soft bloom -->
+  <!-- dimOS app icon set v6: neon gradient glyph with a soft bloom; colors from the theme's icon primary and secondary, a fainter bloom and core when its mode is light, today's colors as the fallbacks -->
   <defs>
     <radialGradient id="dwb-tile" cx=".5" cy=".18" r=".95"><stop offset="0" stop-color="#0d2a14"/><stop offset="1" stop-color="#07070f"/></radialGradient>
     <linearGradient id="dwb-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".13"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
     <linearGradient id="dwb-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".25" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></linearGradient>
     <filter id="dwb-bloom" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2"/></filter>
-    <linearGradient id="dwb-a" gradientUnits="userSpaceOnUse" x1="0" y1="12" x2="0" y2="54"><stop offset="0" stop-color="#d4ffb8"/><stop offset="1" stop-color="#3ccf5e"/></linearGradient>
+    <linearGradient id="dwb-a" gradientUnits="userSpaceOnUse" x1="0" y1="12" x2="0" y2="54"><stop offset="0" stop-color="#d4ffb8" style="stop-color: var(--dimos-desktop--icon--secondary, #d4ffb8)"/><stop offset="1" stop-color="#3ccf5e" style="stop-color: color-mix(in oklab, var(--dimos-desktop--icon--primary, #3ccf5e) calc(60% + 40% * var(--dimos-desktop--mode--dark, 1)), #000)"/></linearGradient>
     <!-- the hammer's gradient, in its own (scaled) coordinates -->
-    <linearGradient id="dwb-h" gradientUnits="userSpaceOnUse" x1="0" y1="-6" x2="0" y2="24"><stop offset="0" stop-color="#b8f5a0"/><stop offset="1" stop-color="#3ccf5e"/></linearGradient>
+    <linearGradient id="dwb-h" gradientUnits="userSpaceOnUse" x1="0" y1="-6" x2="0" y2="24"><stop offset="0" stop-color="#b8f5a0" style="stop-color: var(--dimos-desktop--icon--secondary, #b8f5a0)"/><stop offset="1" stop-color="#3ccf5e" style="stop-color: color-mix(in oklab, var(--dimos-desktop--icon--primary, #3ccf5e) calc(60% + 40% * var(--dimos-desktop--mode--dark, 1)), #000)"/></linearGradient>
     <!-- a globe (rim, meridian, equator, two parallels) with a hammer over its upper right: a cylinder head (its end face
          an ellipse) on a handle, cut out of the globe by a gap -->
     <g id="dwb-hammer-shape" stroke-linecap="round" stroke-linejoin="round"><path d="M0 2V24"/><path d="M-7 -8H7A3.2 5.6 0 0 1 7 3.2H-7A3.2 5.6 0 0 1 -7 -8Z"/></g>
@@ -20,15 +20,15 @@
       </g>
       <use href="#dwb-hammer-shape" transform="translate(75 -1.5) scale(-1 1) translate(41 21) rotate(35) scale(.8)" fill="url(#dwb-h)" stroke="url(#dwb-h)" stroke-width="2.6"/>
       <!-- the head's striking face, so it reads as a cylinder -->
-      <ellipse cx="7" cy="-2.4" rx="3.2" ry="5.6" transform="translate(75 -1.5) scale(-1 1) translate(41 21) rotate(35) scale(.8)" fill="#3ccf5e" stroke="#0d2a14" stroke-width="1.2"/>
+      <ellipse cx="7" cy="-2.4" rx="3.2" ry="5.6" transform="translate(75 -1.5) scale(-1 1) translate(41 21) rotate(35) scale(.8)" fill="#3ccf5e" stroke="#0d2a14" stroke-width="1.2" style="fill: color-mix(in oklab, var(--dimos-desktop--icon--primary, #3ccf5e) calc(60% + 40% * var(--dimos-desktop--mode--dark, 1)), #000)"/>
     </g>
     <linearGradient id="dwb-scanrow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#e2e2e2"/><stop offset=".5" stop-color="#c2c2c2"/><stop offset=".75" stop-color="#e2e2e2"/><stop offset="1" stop-color="#fff"/></linearGradient>
     <pattern id="dwb-scan" width="64" height="3.6" patternUnits="userSpaceOnUse"><rect width="64" height="3.6" fill="url(#dwb-scanrow)"/></pattern>
     <mask id="dwb-scanlines" maskUnits="userSpaceOnUse" x="-16" y="-16" width="96" height="96"><rect x="-16" y="-16" width="96" height="96" fill="url(#dwb-scan)"/></mask>
-    <filter id="dwb-core" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="erode" radius="0.9" result="e"/><feGaussianBlur in="e" stdDeviation="0.45" result="eb"/><feFlood flood-color="#fffaf0" flood-opacity=".24"/><feComposite in2="eb" operator="in" result="c"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="c"/></feMerge></filter>
+    <filter id="dwb-core" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="erode" radius="0.9" result="e"/><feGaussianBlur in="e" stdDeviation="0.45" result="eb"/><feFlood flood-color="#fffaf0" flood-opacity=".24" style="flood-opacity: calc(0.08 + 0.16 * var(--dimos-desktop--mode--dark, 1))"/><feComposite in2="eb" operator="in" result="c"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="c"/></feMerge></filter>
   </defs>
   <g transform="translate(32 32) scale(1.12) translate(-32 -32)">
-    <use href="#dwb-glyph" filter="url(#dwb-bloom)" opacity=".6"/>
+    <use href="#dwb-glyph" filter="url(#dwb-bloom)" opacity=".6" style="opacity: calc(0.35 + 0.25 * var(--dimos-desktop--mode--dark, 1))"/>
     <g mask="url(#dwb-scanlines)"><use href="#dwb-glyph" filter="url(#dwb-core)"/></g>
   </g>
 </svg>

@@ -736,7 +736,7 @@ export function office555(): Project {
     name: string,
     floor: string,
     path: [number, number][],
-    color: typeof PAINT.blue,
+    color: typeof PAINT.blue, // theme-ok: data: the world's paint
     speed: number,
     mode: "loop" | "pingpong",
   ) => ({

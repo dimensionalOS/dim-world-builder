@@ -71,14 +71,14 @@ export function ClipBadge() {
             width: "min(360px, calc(100vw - 16px))",
             maxHeight: 320,
             overflow: "auto",
-            background: "var(--surface)",
-            border: "1px solid var(--border)",
+            background: "var(--dimos-desktop--primary--bg--panel)",
+            border: "1px solid var(--dimos-desktop--line--normal)",
             borderRadius: 6,
             padding: 4,
           }}
         >
           <label
-            style={{ display: "flex", gap: 6, padding: "4px 8px", color: "var(--muted-fg)" }}
+            style={{ display: "flex", gap: 6, padding: "4px 8px", color: "var(--dimos-desktop--primary--fg--muted)" }}
           >
             <input
               type="checkbox"
@@ -101,13 +101,13 @@ export function ClipBadge() {
                 padding: "6px 8px",
                 background: "transparent",
                 border: 0,
-                color: clip.severity === "problem" ? "var(--danger)" : "var(--muted-fg)",
+                color: clip.severity === "problem" ? "var(--dimos-desktop--primary--fg--danger)" : "var(--dimos-desktop--primary--fg--muted)",
                 cursor: "pointer",
                 font: "inherit",
               }}
             >
-              {clip.a.name} <span style={{ color: "var(--muted-fg)" }}>({clip.a.key})</span> ↔{" "}
-              {clip.b.name} <span style={{ color: "var(--muted-fg)" }}>({clip.b.key})</span> ·{" "}
+              {clip.a.name} <span style={{ color: "var(--dimos-desktop--primary--fg--muted)" }}>({clip.a.key})</span> ↔{" "}
+              {clip.b.name} <span style={{ color: "var(--dimos-desktop--primary--fg--muted)" }}>({clip.b.key})</span> ·{" "}
               {Math.round(clip.depth_m * 100)} cm
             </button>
           ))}

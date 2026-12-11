@@ -167,7 +167,7 @@ function exposeForAutomation(viewer: {
       const ids = idsOrKeys.map((ref) =>
         getState().project.items.find((i) => i.id === ref || i.key === ref)?.id
       ).filter((id): id is string => Boolean(id));
-      const color = themeColor("var(--warn)", "orange");
+      const color = themeColor("var(--dimos-desktop--primary--fg--warn)", "orange");
       const marks = new THREE.Group();
       const materials: (THREE.MeshBasicMaterial | THREE.LineBasicMaterial)[] = [];
       for (const id of ids) {
@@ -568,7 +568,7 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
       // the shared library materials recompile with or without their surface shaders
       for (const material of livelyMaterials()) material.needsUpdate = true;
     }
-    const style = { collisionColor: themeColor("var(--danger)"), showCollision, grass };
+    const style = { collisionColor: themeColor("var(--dimos-desktop--primary--fg--danger)"), showCollision, grass };
     for (const body of world.bodies) {
       const object = bodyObject(body, assets, style, () => {
         live.viewer.requestRender();
@@ -1013,7 +1013,7 @@ const round = (v: number, step = 0.05) => Math.max(step, Math.round(v / step) * 
 /** translate / rotate / scale handles on the selected item; commits once per drag (one undo step) */
 /** the selection outline: white lines on each selected mesh's creases and silhouette-making edges */
 const OUTLINE = (() => {
-  const material = new THREE.LineBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const material = new THREE.LineBasicMaterial({ color: 0xffffff, toneMapped: false }); // theme-ok: kept: a white selection outline reads on the world's own colors in every theme
   // nudged toward the camera, so lines on the surface win its depth test instead of flickering in and out
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
@@ -1396,7 +1396,7 @@ function MoverPaths() {
     const points = mover.waypoints.map((w) => new THREE.Vector3(w[0], w[1], w[2] + lift + 0.05));
     if (mover.mode === "loop" && points.length > 2) points.push(points[0].clone());
     const root = new THREE.Group();
-    const color = themeColor(drawing ? "var(--warn)" : "var(--primary)");
+    const color = themeColor(drawing ? "var(--dimos-desktop--primary--fg--warn)" : "var(--dimos-desktop--primary--fg--accent)");
     root.add(
       new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(points),
@@ -1428,8 +1428,8 @@ function FloorMarkers() {
   const active = useEditor((s) => s.project.activeFloor);
   useLayer(() => {
     const root = new THREE.Group();
-    const accent = themeColor("var(--primary)");
-    const muted = themeColor("var(--muted, #888)");
+    const accent = themeColor("var(--dimos-desktop--primary--fg--accent)");
+    const muted = themeColor("var(--dimos-desktop--compat--muted, #888)");
     const lowest = Math.min(...floors.map((f) => f.elevation));
     for (const floor of floors) {
       let [x0, y0, x1, y1] = [-4, -4, 4, 4];
@@ -1489,7 +1489,7 @@ function FloorMarkers() {
       }`;
       tag.style.cssText =
         `font: 500 11px system-ui; padding: 2px 6px; border-radius: 4px; pointer-events: none;
-        color: white; background: ${floor.id === active ? "var(--primary)" : "rgba(40,44,52,.7)"}`;
+        color: white; background: ${floor.id === active ? "var(--dimos-desktop--primary--fg--accent)" : "rgba(40,44,52,.7)"}`; // theme-ok: kept: white on a dark chip over the 3D world, the same in every theme
       const label = new CSS2DObject(tag);
       label.position.set(x0, y0, z);
       root.add(label);
@@ -1516,7 +1516,7 @@ function NavOverlay() {
   useLayer(() => {
     const root = new THREE.Group();
     const lift = (floor: string) => project.floors.find((f) => f.id === floor)?.elevation ?? 0;
-    const spawnColor = themeColor("var(--info)");
+    const spawnColor = themeColor("var(--dimos-desktop--primary--fg--info)");
     for (const spawn of project.spawns) {
       const arrow = new THREE.ArrowHelper(
         new THREE.Vector3(Math.cos(spawn.yaw), Math.sin(spawn.yaw), 0),
@@ -1538,7 +1538,7 @@ function NavOverlay() {
       const up = lift(label.floor) + 0.04;
       const chosen = label.id === selectedLabel || label.id === labelTarget;
       const color = themeColor(
-        chosen ? "var(--warn)" : label.tags.includes(NAV_GOAL) ? "var(--ok)" : "var(--primary)",
+        chosen ? "var(--dimos-desktop--primary--fg--warn)" : label.tags.includes(NAV_GOAL) ? "var(--dimos-desktop--primary--fg--ok)" : "var(--dimos-desktop--primary--fg--accent)",
       );
       const at = (p: Vec3) => new THREE.Vector3(p[0], p[1], p[2] + up);
       let anchor: THREE.Vector3 | null = null;
@@ -1611,7 +1611,7 @@ function NavOverlay() {
         tag.textContent = label.label;
         tag.style.cssText =
           `font: 500 11px system-ui; padding: 1px 5px; border-radius: 4px; pointer-events: none;
-          color: white; background: ${chosen ? "var(--warn, #c80)" : "rgba(40,44,52,.75)"}`;
+          color: white; background: ${chosen ? "var(--dimos-desktop--primary--fg--warn, #c80)" : "rgba(40,44,52,.75)"}`; // theme-ok: kept: white on a dark chip over the 3D world, the same in every theme
         const text = new CSS2DObject(tag);
         text.position.copy(anchor);
         root.add(text);

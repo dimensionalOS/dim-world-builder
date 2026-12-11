@@ -210,8 +210,8 @@ export function App() {
         inset: 0,
         display: "flex",
         flexDirection: "column",
-        background: "var(--bg)",
-        color: "var(--fg)",
+        background: "var(--dimos-desktop--primary--bg--page)",
+        color: "var(--dimos-desktop--primary--fg--normal)",
       }}
     >
       <style>{layoutCss}</style>
@@ -221,8 +221,8 @@ export function App() {
           alignItems: "center",
           gap: phone ? 6 : 10,
           padding: phone ? "6px 8px" : "8px 12px",
-          borderBottom: "1px solid var(--border)",
-          background: "var(--surface)",
+          borderBottom: "1px solid var(--dimos-desktop--line--normal)",
+          background: "var(--dimos-desktop--primary--bg--panel)",
         }}
       >
         <TextInput
@@ -269,7 +269,7 @@ export function App() {
             side="left"
             storageKey="dim-world-builder.panel-left"
             defaultWidth={330}
-            style={{ display: "flex", flexDirection: "column", background: "var(--surface)" }}
+            style={{ display: "flex", flexDirection: "column", background: "var(--dimos-desktop--primary--bg--panel)" }}
           >
             {toolPanel}
           </SidePanel>
@@ -288,8 +288,8 @@ export function App() {
                 pointerEvents: "none",
                 opacity: 0.7,
                 font: "12px system-ui",
-                color: "var(--muted, #aaa)",
-                textShadow: "0 1px 2px rgba(0,0,0,.6)",
+                color: "var(--dimos-desktop--compat--muted, #aaa)",
+                textShadow: "0 1px 2px rgba(0,0,0,.6)", // theme-ok: kept: a dark shadow keeps the hint readable over the 3D world, which isn't themed
                 whiteSpace: "nowrap",
               }}
             >
@@ -302,7 +302,7 @@ export function App() {
             side="right"
             storageKey="dim-world-builder.panel-right"
             defaultWidth={320}
-            style={{ display: "flex", flexDirection: "column", background: "var(--surface)" }}
+            style={{ display: "flex", flexDirection: "column", background: "var(--dimos-desktop--primary--bg--panel)" }}
           >
             {/* the scroller is inside, so the resize edge (over the border) isn't clipped */}
             <div
@@ -346,8 +346,8 @@ export function App() {
             gap: 8,
             padding: "6px 8px",
             paddingBottom: "calc(6px + var(--dim-inset-bottom, env(safe-area-inset-bottom, 0px)))",
-            borderTop: "1px solid var(--border)",
-            background: "var(--surface)",
+            borderTop: "1px solid var(--dimos-desktop--line--normal)",
+            background: "var(--dimos-desktop--primary--bg--panel)",
           }}
         >
           <Button
@@ -600,9 +600,9 @@ function EditToolbar({ phone }: { phone: boolean }) {
         alignItems: "center",
         gap: phone ? 6 : 8,
         padding: 6,
-        borderRadius: "var(--radius-lg)",
-        background: "var(--panel, var(--raised))",
-        boxShadow: "var(--shadow)",
+        borderRadius: "var(--dimos-desktop--effect--radius-lg)",
+        background: "var(--dimos-desktop--overlay--panel, var(--dimos-desktop--primary--bg--raised))",
+        boxShadow: "var(--dimos-desktop--effect--shadow)",
       }}
     >
       <Segmented
@@ -673,9 +673,9 @@ function FloorPicker() {
         flexDirection: "column",
         gap: 4,
         padding: 6,
-        borderRadius: "var(--radius-lg)",
-        background: "var(--panel, var(--raised))",
-        boxShadow: "var(--shadow)",
+        borderRadius: "var(--dimos-desktop--effect--radius-lg)",
+        background: "var(--dimos-desktop--overlay--panel, var(--dimos-desktop--primary--bg--raised))",
+        boxShadow: "var(--dimos-desktop--effect--shadow)",
       }}
     >
       {[...floors].sort((a, b) => b.elevation - a.elevation).map((floor) => (
@@ -761,10 +761,10 @@ function FancyToggle() {
             gap: 6,
             padding: 10,
             width: 260,
-            borderRadius: "var(--radius-lg)",
-            background: "var(--raised)",
-            border: "1px solid var(--border)",
-            boxShadow: "var(--shadow-lg)",
+            borderRadius: "var(--dimos-desktop--effect--radius-lg)",
+            background: "var(--dimos-desktop--primary--bg--raised)",
+            border: "1px solid var(--dimos-desktop--line--normal)",
+            boxShadow: "var(--dimos-desktop--effect--shadow-lg)",
           }}
         >
           {FANCY_PARTS.map(([key, label]) => (
@@ -1340,8 +1340,8 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
                 style={{
                   maxHeight: 220,
                   overflow: "auto",
-                  border: "1px solid var(--border)",
-                  borderRadius: "var(--radius-sm)",
+                  border: "1px solid var(--dimos-desktop--line--normal)",
+                  borderRadius: "var(--dimos-desktop--effect--radius-sm)",
                 }}
               >
                 <List divided>
@@ -1383,9 +1383,9 @@ function ViewerOverlay() {
         flexDirection: "column",
         gap: 8,
         padding: 10,
-        borderRadius: "var(--radius-lg)",
-        background: "var(--panel, var(--raised))",
-        boxShadow: "var(--shadow)",
+        borderRadius: "var(--dimos-desktop--effect--radius-lg)",
+        background: "var(--dimos-desktop--overlay--panel, var(--dimos-desktop--primary--bg--raised))",
+        boxShadow: "var(--dimos-desktop--effect--shadow)",
       }}
       data-testid="viewer-overlay"
     >
@@ -1447,10 +1447,10 @@ function ItemMenu() {
         flexDirection: "column",
         gap: 8,
         padding: 10,
-        borderRadius: "var(--radius-lg)",
-        background: "var(--raised)",
-        border: "1px solid var(--border)",
-        boxShadow: "var(--shadow-lg)",
+        borderRadius: "var(--dimos-desktop--effect--radius-lg)",
+        background: "var(--dimos-desktop--primary--bg--raised)",
+        border: "1px solid var(--dimos-desktop--line--normal)",
+        boxShadow: "var(--dimos-desktop--effect--shadow-lg)",
       }}
     >
       <Text small muted>

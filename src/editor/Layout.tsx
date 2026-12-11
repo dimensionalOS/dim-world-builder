@@ -13,7 +13,7 @@ export const layoutCss = `
 .dwb-phone .dr-toggle { min-height: 40px; }
 .dwb-edge { position: absolute; top: 0; bottom: 0; width: 10px; cursor: col-resize; touch-action: none; z-index: 5; }
 .dwb-edge::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: transparent; transition: background .15s; }
-.dwb-edge:hover::after, .dwb-edge:focus-visible::after, .dwb-edge[data-dragging]::after { background: var(--ring, var(--accent, #6af)); }
+.dwb-edge:hover::after, .dwb-edge:focus-visible::after, .dwb-edge[data-dragging]::after { background: var(--dimos-desktop--line--focus, var(--dimos-desktop--compat--accent, #6af)); }
 .dwb-edge:focus-visible { outline: none; }
 `;
 
@@ -64,7 +64,7 @@ export function SidePanel(
         position: "relative",
         flex: "none",
         width,
-        [side === "left" ? "borderRight" : "borderLeft"]: "1px solid var(--border)",
+        [side === "left" ? "borderRight" : "borderLeft"]: "1px solid var(--dimos-desktop--line--normal)",
       }}
     >
       {children}
@@ -140,10 +140,10 @@ export function Sheet({ open, title, onClose, testId, children }: {
         zIndex: 20,
         display: "flex",
         flexDirection: "column",
-        background: "var(--surface)",
-        borderTop: "1px solid var(--border)",
+        background: "var(--dimos-desktop--primary--bg--panel)",
+        borderTop: "1px solid var(--dimos-desktop--line--normal)",
         borderRadius: "14px 14px 0 0",
-        boxShadow: "0 -8px 28px rgba(0,0,0,.35)",
+        boxShadow: "0 -8px 28px rgba(0,0,0,.35)", // theme-ok: kept: the sheet's upward shadow (the themes' large shadow points down)
         transform: open ? `translateY(${pull}px)` : "translateY(105%)",
         transition: swipe.current === null ? "transform .22s ease" : "none",
         visibility: open ? "visible" : "hidden",
@@ -157,7 +157,7 @@ export function Sheet({ open, title, onClose, testId, children }: {
           gap: 8,
           padding: "4px 6px 4px 14px",
           touchAction: "none",
-          borderBottom: "1px solid var(--border)",
+          borderBottom: "1px solid var(--dimos-desktop--line--normal)",
         }}
         onPointerDown={(e) => {
           if ((e.target as HTMLElement).closest("button")) return;
@@ -195,7 +195,7 @@ export function Sheet({ open, title, onClose, testId, children }: {
           height: 4,
           marginLeft: -18,
           borderRadius: 2,
-          background: "var(--border-strong, var(--border))",
+          background: "var(--dimos-desktop--line--strong, var(--dimos-desktop--line--normal))",
           pointerEvents: "none",
         }}
       />

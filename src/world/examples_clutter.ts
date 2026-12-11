@@ -15,7 +15,7 @@ export function clutterYard(): Project {
   footprints.claim(1, 3.5, footprintRadius(3, 0.6)); // the big pipe
   project.items.push(
     ...scatterClutter(ground, [0, 0, 0], 2026, 22, 4, footprints),
-    makeItem("primitive", { shape: "ladder", color: PAINT.yellow }, {
+    makeItem("primitive", { shape: "ladder", color: PAINT.yellow }, { // theme-ok: data: the world's paint
       name: "Ladder",
       floor: ground,
       position: [-2.5, -1.2, 0],

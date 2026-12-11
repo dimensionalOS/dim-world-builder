@@ -56,7 +56,7 @@
                         }.${pkgs.stdenv.hostPlatform.system};
                     };
 
-                    pageFiles = files pkgs [ ./deno.json ./deno.lock ./index.html ./theme-test.html ./vite.config.ts ./tsconfig.json ./tools/esm_fetch.ts ./src ./assets/library ];
+                    pageFiles = files pkgs [ ./deno.json ./deno.lock ./index.html ./vite.config.ts ./tsconfig.json ./tools/esm_fetch.ts ./src ];
                     # dimos-react's source at its tag (tools/esm_fetch.ts): a vite build with network that
                     # keeps only what it fetched, so fixed-output; the same on every system. `deno task update-hashes` refreshes it.
                     frontendEsm = pkgs.stdenvNoCC.mkDerivation {
@@ -68,13 +68,13 @@
                             export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
                             cp -R ${frontendModules} node_modules
                             chmod -R u+w node_modules
-                            ESM_CACHE=$TMPDIR/esm deno run -A --cached-only --node-modules-dir=manual npm:vite build --logLevel warn
+                            THEME_TEST=0 ESM_CACHE=$TMPDIR/esm deno run -A --cached-only --node-modules-dir=manual npm:vite build --logLevel warn
                         '';
                         installPhase = "cp -R $TMPDIR/esm $out";
                         dontFixup = true;
                         outputHashMode = "recursive";
                         outputHashAlgo = "sha256";
-                        outputHash = "sha256-RRqKzeVJ3vrk+Yza1T7ymJC/gKzs7RYB9bvyZBcOkDA=";
+                        outputHash = "sha256-HJbFJz2cedE3TBgNYbgqLCvp4A9ynXmCyEyKW5JdLvs=";
                     };
 
                     # the page: React + Vite against those modules and that dimos-react cache, offline (plain JS once built, so one build serves every target)
@@ -86,7 +86,7 @@
                             ${denoEnv}
                             cp -R ${frontendModules} node_modules
                             chmod -R u+w node_modules
-                            ESM_CACHE=${frontendEsm} ESM_OFFLINE=1 deno run -A --cached-only --node-modules-dir=manual npm:vite build
+                            THEME_TEST=0 ESM_CACHE=${frontendEsm} ESM_OFFLINE=1 deno run -A --cached-only --node-modules-dir=manual npm:vite build
                         '';
                         installPhase = "cp -R dist $out";
                     };

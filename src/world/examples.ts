@@ -55,7 +55,7 @@ export function testCourse(): Project {
       scale: [0.6, 0.8, 0.6],
     }),
     {
-      ...makeItem("primitive", { shape: "box", color: PAINT.orange }, {
+      ...makeItem("primitive", { shape: "box", color: PAINT.orange }, { // theme-ok: data: the world's paint
         name: "Cart",
         floor: ground,
         position: [1.4, -14, 0],
@@ -78,19 +78,19 @@ export function testCourse(): Project {
       floor: ground,
       position: [-10, 0, 0],
     }),
-    makeItem("primitive", { shape: "cone", color: PAINT.orange }, {
+    makeItem("primitive", { shape: "cone", color: PAINT.orange }, { // theme-ok: data: the world's paint
       name: "Cone A",
       floor: ground,
       position: [-2, 2, 0],
       scale: [0.35, 0.35, 0.5],
     }),
-    makeItem("primitive", { shape: "cone", color: PAINT.orange }, {
+    makeItem("primitive", { shape: "cone", color: PAINT.orange }, { // theme-ok: data: the world's paint
       name: "Cone B",
       floor: ground,
       position: [-2, -2, 0],
       scale: [0.35, 0.35, 0.5],
     }),
-    makeItem("primitive", { shape: "beanbag", color: PAINT.red }, {
+    makeItem("primitive", { shape: "beanbag", color: PAINT.red }, { // theme-ok: data: the world's paint
       name: "Beanbag",
       floor: ground,
       position: [3.6, 1.6, 0],
@@ -103,7 +103,7 @@ export function testCourse(): Project {
       rotation: yaw(Math.PI / 2),
       scale: [2, 1.2, 0.25],
     }),
-    makeItem("primitive", { shape: "cylinder", color: PAINT.blue }, {
+    makeItem("primitive", { shape: "cylinder", color: PAINT.blue }, { // theme-ok: data: the world's paint
       name: "Pillar",
       floor: ground,
       position: [7.6, 1.4, 0],
