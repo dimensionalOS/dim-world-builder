@@ -56,7 +56,7 @@
                         }.${pkgs.stdenv.hostPlatform.system};
                     };
 
-                    pageFiles = files pkgs [ ./deno.json ./deno.lock ./index.html ./vite.config.ts ./tsconfig.json ./tools/esm_fetch.ts ./src ];
+                    pageFiles = files pkgs [ ./deno.json ./deno.lock ./index.html ./theme-test.html ./vite.config.ts ./tsconfig.json ./tools/esm_fetch.ts ./src ./assets/library ];
                     # dimos-react's source at its tag (tools/esm_fetch.ts): a vite build with network that
                     # keeps only what it fetched, so fixed-output; the same on every system. `deno task update-hashes` refreshes it.
                     frontendEsm = pkgs.stdenvNoCC.mkDerivation {
