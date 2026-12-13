@@ -1,9 +1,37 @@
 # the app's contract with Desktop: https://github.com/dimensionalOS/dimos-desktop-releases/blob/main/docs/create-apps/index.md
 title: World Builder
 version: "0.5.0"
-spec-version: v1.9
+spec-version: v1.10
 theme: 2 # reads only the --dimos-desktop--… theme variables, so Desktop serves /theme.css without the old short-name aliases
 uses:
+    "@css":
+        - --dim-inset-bottom
+        - --dimos-desktop--compat--accent
+        - --dimos-desktop--compat--muted
+        - --dimos-desktop--effect--radius-lg
+        - --dimos-desktop--effect--radius-sm
+        - --dimos-desktop--effect--shadow
+        - --dimos-desktop--effect--shadow-lg
+        - --dimos-desktop--icon--primary
+        - --dimos-desktop--icon--secondary
+        - --dimos-desktop--line--focus
+        - --dimos-desktop--line--hair
+        - --dimos-desktop--line--normal
+        - --dimos-desktop--line--strong
+        - --dimos-desktop--mode--dark
+        - --dimos-desktop--overlay--panel
+        - --dimos-desktop--primary--bg--page
+        - --dimos-desktop--primary--bg--panel
+        - --dimos-desktop--primary--bg--raised
+        - --dimos-desktop--primary--fg--accent
+        - --dimos-desktop--primary--fg--danger
+        - --dimos-desktop--primary--fg--info
+        - --dimos-desktop--primary--fg--muted
+        - --dimos-desktop--primary--fg--normal
+        - --dimos-desktop--primary--fg--ok
+        - --dimos-desktop--primary--fg--warn
+        - --dimos-desktop--text--label-case
+        - --dimos-desktop--text--label-track
     "@desktop-gateway":
         # what this server reads of DIMOS_APP; `app check` says when Desktop doesn't set one, and a launch that
         # can't resolve one says so in this app's own log
