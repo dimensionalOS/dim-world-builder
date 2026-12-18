@@ -1489,7 +1489,10 @@ function FloorMarkers() {
       }`;
       tag.style.cssText =
         `font: 500 11px system-ui; padding: 2px 6px; border-radius: 4px; pointer-events: none;
-        color: white; background: ${floor.id === active ? "var(--dimos-desktop--primary--fg--accent)" : "rgba(40,44,52,.7)"}`; // theme-ok: kept: white on a dark chip over the 3D world, the same in every theme
+        ${floor.id === active
+          ? `color: var(--dimos-desktop--solid--fg--normal);
+             background: color-mix(in srgb, var(--dimos-desktop--primary--fg--accent) 80%, var(--dimos-desktop--primary--fg--normal))`
+          : "color: white; background: rgba(40,44,52,.7)"}`; // theme-ok: kept: inactive chips are dark over the 3D world in every theme
       const label = new CSS2DObject(tag);
       label.position.set(x0, y0, z);
       root.add(label);
@@ -1611,7 +1614,10 @@ function NavOverlay() {
         tag.textContent = label.label;
         tag.style.cssText =
           `font: 500 11px system-ui; padding: 1px 5px; border-radius: 4px; pointer-events: none;
-          color: white; background: ${chosen ? "var(--dimos-desktop--primary--fg--warn, #c80)" : "rgba(40,44,52,.75)"}`; // theme-ok: kept: white on a dark chip over the 3D world, the same in every theme
+          ${chosen
+            ? `color: var(--dimos-desktop--solid--fg--normal);
+               background: color-mix(in srgb, var(--dimos-desktop--primary--fg--warn) 80%, var(--dimos-desktop--primary--fg--normal))`
+            : "color: white; background: rgba(40,44,52,.75)"}`; // theme-ok: kept: inactive chips are dark over the 3D world in every theme
         const text = new CSS2DObject(tag);
         text.position.copy(anchor);
         root.add(text);
