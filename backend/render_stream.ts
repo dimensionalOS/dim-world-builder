@@ -15,13 +15,15 @@ interface ZenohPublisher {
   matchingListener(
     options: { handler: (status: { matching(): boolean }) => void },
   ): Promise<unknown>;
+  matchingStatus(): Promise<{ matching(): boolean }>;
   undeclare(): Promise<void>;
 }
 
-/** a page's view: its publisher and the last frame sent on it */
+/** a page's view: its publisher, the last frame for it, and whether its page listens yet */
 interface View {
   publisher: ZenohPublisher;
   last: Uint8Array | null;
+  matching: boolean;
 }
 
 /** where a page's view is published: dimos's key form, dimos/<topic>/<type> */
@@ -111,24 +113,28 @@ export class RenderStream {
     }
     const state = await opened;
     state.last = encodeImage(rgb, width, height, this.#seq++);
-    await state.publisher.put(state.last);
+    // before its page listens a put goes nowhere: the matching listener sends the last frame once it does
+    if (state.matching) await state.publisher.put(state.last);
   }
 
-  /** a view's publisher: a page that subscribes after its frame went out gets that frame then; it goes when the page does */
+  /** a view's publisher: a page that subscribes after its frame was made gets that frame then; it goes when the page does */
   async #open(session: ZenohSession, view: string): Promise<View> {
-    const state: View = { publisher: await session.declarePublisher(renderKey(view)), last: null };
+    const publisher = await session.declarePublisher(renderKey(view));
+    const state: View = { publisher, last: null, matching: false };
     let seen = false;
-    await state.publisher.matchingListener({
+    await publisher.matchingListener({
       handler: (status) => {
-        if (status.matching()) {
+        state.matching = status.matching();
+        if (state.matching) {
           seen = true;
-          if (state.last) state.publisher.put(state.last).catch(() => {});
+          if (state.last) publisher.put(state.last).catch(() => {});
         } else if (seen) {
           this.#views.delete(view);
           state.publisher.undeclare().catch(() => {});
         }
       },
     });
+    state.matching ||= (await publisher.matchingStatus()).matching();
     return state;
   }
 
