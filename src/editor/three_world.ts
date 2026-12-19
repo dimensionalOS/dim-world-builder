@@ -12,11 +12,30 @@ const gltfLoader = new GLTFLoader();
 const textureLoader = new THREE.TextureLoader();
 const textures = new Map<string, THREE.Texture>();
 
+/** models and images still loading (each one's onLoaded runs after it stops counting) */
+export let pendingLoads = 0;
+function tracked<T>(load: Promise<T>): Promise<T> {
+  pendingLoads++;
+  return load.finally(() => pendingLoads--);
+}
+function loadImage(url: string, onLoaded: () => void): THREE.Texture {
+  pendingLoads++;
+  return textureLoader.load(
+    url,
+    () => {
+      pendingLoads--;
+      onLoaded();
+    },
+    undefined,
+    () => pendingLoads--,
+  );
+}
+
 /** an image under files/ (AprilTags), loaded once, sharp pixels */
 function texture(path: string, onLoaded: () => void): THREE.Texture {
   let t = textures.get(path);
   if (!t) {
-    t = textureLoader.load(`files/${path}`, onLoaded);
+    t = loadImage(`files/${path}`, onLoaded);
     t.magFilter = THREE.NearestFilter;
     t.colorSpace = THREE.SRGBColorSpace;
     textures.set(path, t);
@@ -27,7 +46,7 @@ function texture(path: string, onLoaded: () => void): THREE.Texture {
 function photo(src: string, onLoaded: () => void): THREE.Texture {
   let t = textures.get(`photo:${src}`);
   if (!t) {
-    t = textureLoader.load(src, onLoaded);
+    t = loadImage(src, onLoaded);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
     textures.set(`photo:${src}`, t);
@@ -592,7 +611,7 @@ export function bodyObject(
       holder.scale.set(...shape.usdNode.scale);
       place(holder, shape);
       group.add(holder);
-      loadUsdNode(shape.usdNode.import, shape.usdNode.node).then((found) => {
+      tracked(loadUsdNode(shape.usdNode.import, shape.usdNode.node)).then((found) => {
         if (!found) return;
         found.traverse((child) => {
           if (child instanceof THREE.Mesh) {
@@ -614,7 +633,7 @@ export function bodyObject(
       place(holder, shape);
       group.add(holder);
       if (shape.role === "collision") {
-        loadObj(`${asset.base}/${shape.meshFile.file}`).then((hull) => {
+        tracked(loadObj(`${asset.base}/${shape.meshFile.file}`)).then((hull) => {
           hull.traverse((child) => {
             if (child instanceof THREE.Mesh) {
               child.material = new THREE.MeshBasicMaterial({
@@ -632,7 +651,7 @@ export function bodyObject(
       } else if (!loadedVisuals.has(asset.id)) {
         // one visual.glb carries every visual material of the asset
         loadedVisuals.add(asset.id);
-        loadGlb(`${asset.base}/visual.glb`).then((visual) => {
+        tracked(loadGlb(`${asset.base}/visual.glb`)).then((visual) => {
           visual.traverse((child) => {
             if (child instanceof THREE.Mesh) {
               child.castShadow = true;

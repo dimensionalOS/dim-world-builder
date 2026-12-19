@@ -4,15 +4,12 @@
 // /apps/<name> already removed.
 //
 // The API, as dimos.yaml declares it:
-//   POST /api/export                 public: write a world as USD: a folder (scene.usda + assets) or one .usdz
-//                                      (body: { project } | { name }, parentDir?, format?: "dir" | "usdz")
+//   POST /api/export                 public: write a world as USD, a folder or one .usdz (body: { project } | { name }, parentDir?, format?)
 //   POST /api/save-as                public: save a saved world to a .usda/.usdz anywhere, kept up to date (body: { name, path })
 //   POST /api/import-usd             public: bring a USD file's prims into a saved world as items (body: { name, path })
 //   GET  /api/library                public: every placeable mesh asset (library + cooked imports)
 //   GET  /api/projects               public: saved projects
-//   POST /api/open                   public: open a world in the user's World Builder (body: { name } | { path } | { project });
-//                                      a path is a USD file (.usda/.usdc/.usdz/.usd), a folder holding scene.usda, or an
-//                                      old project .json / export scene.json (converted once)
+//   POST /api/open                   public: open a world in the user's World Builder (body: { name } | { path: a USD file or folder } | { project })
 //   GET|POST /api/views, POST /api/views/remove   public: a saved world's remembered camera views
 //   GET  /api/views/image?name=&view=&width=&height=   public: a PNG of the world from one view (MuJoCo)
 //   POST /api/check, GET /api/project/clips?name=   public: items whose collision shapes interpenetrate, classified
@@ -27,12 +24,11 @@
 //   POST /api/internal/camera        private: a page reports its view (body: { world, eye, target, fov })
 //   GET|PUT /api/internal/projects/<name>   private: load / autosave one project
 //   GET  /api/internal/linked        private: saved worlds that also save to a file elsewhere ({ name: path })
-//   POST /api/internal/save-as       private: write the world anywhere as .usda (+ its files beside it) or .usdz; later
-//                                      saves go there too (body: { project, path })
+//   POST /api/internal/save-as       private: write the world to a .usda or .usdz anywhere; later saves go there too (body: { project, path })
 //   POST /api/internal/import-usd    private: copy a USD file in as an import (body: { path } or the file's bytes, ?ext=)
-//   GET  /api/internal/import-usd/<job>   private: an import's progress and result (the import + its prims)
+//   GET  /api/internal/import-usd/<job>?after=   private: an import's progress and result (the import + its prims)
 //   POST /api/internal/import?name=&height=  private: upload a .glb/.gltf/.obj; cooks it in the background
-//   GET  /api/internal/import/<job>  private: a cook's progress and result
+//   GET  /api/internal/import/<job>?after=  private: a cook's progress and result (after: answers at its next change)
 //   GET  /api/internal/dirs?path=    private: folders, USD files (and old .json worlds) under a path (the pickers)
 //   GET  /files/library/<id>/<file>, /files/imports/<id>/<file>   private: mesh files
 //   GET  /files/usd/<import>/display.glb   private: an import's prims to draw
@@ -150,6 +146,30 @@ interface CookJob {
 }
 const jobs = new Map<string, CookJob>();
 
+// a job's progress, waited on: GET .../<job>?after=<what the caller last saw> answers at its next change, not by polling
+const nextChange = new WeakMap<object, { promise: Promise<void>; resolve: () => void }>();
+function changed(job: object) {
+  nextChange.get(job)?.resolve();
+  nextChange.delete(job);
+}
+async function jobAfter<J extends { state: string; stage: string; progress?: number }>(
+  job: J,
+  seen: string | null,
+) {
+  const now = () => `${job.state}:${job.stage}:${job.progress ?? ""}`;
+  if (seen !== null && seen === now() && job.state === "running") {
+    let waiting = nextChange.get(job);
+    if (!waiting) {
+      let resolve = () => {};
+      const promise = new Promise<void>((r) => (resolve = r));
+      waiting = { promise, resolve };
+      nextChange.set(job, waiting);
+    }
+    await waiting.promise;
+  }
+  return { ...job, seen: now() };
+}
+
 function uvBinary(): string {
   return flag("uv") ?? Deno.env.get("DIM_WORLD_BUILDER_UV") ?? "uv";
 }
@@ -198,6 +218,7 @@ async function cook(job: CookJob, input: string, targetHeight: number | null) {
           const event = JSON.parse(line);
           if (event.stage) job.stage = event.stage;
           if (typeof event.progress === "number") job.progress = event.progress;
+          changed(job);
         } catch {
           // a plain log line (uv installing the environment, warnings)
         }
@@ -220,6 +241,7 @@ async function cook(job: CookJob, input: string, targetHeight: number | null) {
     job.stage = status.code === 2 ? "quality check failed" : `cooker exited ${status.code}`;
     await Deno.remove(out, { recursive: true }).catch(() => {});
   }
+  changed(job);
 }
 
 // ── the clip check: the world's USD, read by MuJoCo, reports every interpenetrating pair (cooker/usd_world.py clips) ──
@@ -243,8 +265,7 @@ const clipSummary = ({ clips, problems, expected, warnings }: ClipReport) => ({
   expected,
 });
 
-// what things stand on, not things that can clip: floor slabs, and hills (items sit at floor height, so their base dips
-// into rising terrain, like a planted tree)
+// what things stand on, not what clips: slabs, and hills (an item's base dips into rising terrain, like a planted tree)
 const SUPPORT_KINDS = new Set(["slab", "hill"]);
 
 /** the prims (under the world's root) whose collision shapes are each one item's, for the clip check */
@@ -278,8 +299,7 @@ function clipOwners(project: Project, assetsById: Record<string, MeshAsset>) {
   return owners;
 }
 
-// one check at a time; requests that arrive meanwhile share the next run, on the newest world asked about (a page asks
-// after every edit: checking each version of a big world in turn would fall further and further behind)
+// one check at a time; requests arriving meanwhile share the next run, on the newest world asked about
 let clipsRunning = false;
 let clipsNext:
   | { project: Project; tolerance: number; waiters: ((report: ClipReport) => void)[] }
@@ -378,8 +398,7 @@ async function tellPages(topic: string, body: unknown): Promise<boolean> {
   }).then(async (r) => (await r.body?.cancel(), r.ok)).catch(() => false);
 }
 
-// ── history: the last saved versions of each world, to see and revert changes (an agent's or the page's); kept as
-// project JSON (the editor's own record of its versions; the world itself is its scene.usda) ──
+// ── history: each world's last saved versions as project JSON, to see and revert changes (the world itself is its scene.usda) ──
 
 type Source = "api" | "page" | "undo";
 const HISTORY_KEEP = 50;
@@ -475,12 +494,10 @@ async function adopt(project: Project, source: string | null): Promise<string> {
   const links = await linkedFiles();
   const base = packageName(project.name);
   let name = base;
-  let free = false;
   const same = JSON.stringify(keyedProject({ ...project, name: base }));
   for (let n = 2;; n++) {
     const saved = await store.load(name);
     // free, this same file opened again, or a world identical to it (an export of a saved world): reuse the name
-    free = !saved;
     if (
       !saved || (source && links[name] === source) ||
       JSON.stringify(keyedProject({ ...saved, name: base })) === same
@@ -491,7 +508,6 @@ async function adopt(project: Project, source: string | null): Promise<string> {
   if (source) links[name] = source;
   else delete links[name]; // a stale link of a deleted world, or one opened as a copy
   await Deno.writeTextFile(linksFile, JSON.stringify(links, null, 2));
-  void free;
   // the file it came from isn't written back until the world changes
   await saveProject(project, "api", false);
   return name;
@@ -519,6 +535,7 @@ function startUsdImport(source: string, name: string, cleanup?: string): UsdImpo
     job.state = "failed";
     job.stage = (error as Error).message ?? String(error);
   }).finally(() => {
+    changed(job);
     if (cleanup) Deno.remove(cleanup, { recursive: true }).catch(() => {});
   });
   return job;
@@ -1141,7 +1158,9 @@ async function api(request: Request, url: URL): Promise<Response | null> {
   }
   if (request.method === "GET" && path.startsWith("/api/internal/import-usd/")) {
     const job = usdJobs.get(path.slice("/api/internal/import-usd/".length));
-    return job ? json(job) : json({ error: "no such job" }, 404);
+    return job
+      ? json(await jobAfter(job, url.searchParams.get("after")))
+      : json({ error: "no such job" }, 404);
   }
   if (route === "GET /api/internal/linked") {
     return json(await linkedFiles());
@@ -1159,12 +1178,15 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     cook(job, input, height).catch((error) => {
       job.state = "failed";
       job.stage = String(error);
+      changed(job);
     });
     return json({ job: id });
   }
   if (request.method === "GET" && path.startsWith("/api/internal/import/")) {
     const job = jobs.get(path.slice("/api/internal/import/".length));
-    return job ? json({ ...job, log: job.log.slice(-12) }) : json({ error: "no such job" }, 404);
+    if (!job) return json({ error: "no such job" }, 404);
+    const seen = await jobAfter(job, url.searchParams.get("after"));
+    return json({ ...seen, log: job.log.slice(-12) });
   }
   return path.startsWith("/api/") ? json({ error: `no ${route}` }, 404) : null;
 }

@@ -1,7 +1,4 @@
-"""World Builder's USD worker: one long-lived process the backend sends JSON lines to (usd_world.py does the work).
-
-Each request line {"id", "cmd", "args"} gets one reply line {"id", "ok": true, "result"} or {"id", "ok": false, "error"}.
-"""
+"""World Builder's USD worker: one JSON-lines request {id, cmd, args} in, one reply {id, ok, result|error} out."""
 
 import json
 from pathlib import Path

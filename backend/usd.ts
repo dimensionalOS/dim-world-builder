@@ -1,8 +1,4 @@
-// The backend's side of USD: the Python worker (cooker/usd_worker.py) and the world store built on it.
-//
-// A saved world is <projectsDir>/<name>/scene.usda (World Builder's items, spawn points and views on its prims, the rest
-// of the project in its layer data). Imported USD files are copies under <dataDir>/usd_imports/<id>/; mesh assets
-// become USD layers under <dataDir>/usd_assets/. Reads are cached by the file's modification time.
+// Saved worlds as USD files (<projectsDir>/<name>/scene.usda), read and written by the Python worker (cooker/usd_worker.py).
 
 import { usdDescription } from "../src/world/usd.ts";
 import {

@@ -55,6 +55,8 @@ export interface Shape {
     ncol: number;
     size: [number, number, number, number];
     elevation: number[];
+    /** collide on every collisionStep-th sample: the field's finest noise, sampled twice per wavelength */
+    collisionStep?: number;
   };
   rgba: Rgba;
   role: Role;
@@ -1024,6 +1026,16 @@ export function hillHeights(p: HillParams): { n: number; heights: Float32Array }
   return { n, heights };
 }
 
+/** how many display samples one collision cell spans: half the finest wavelength in the hill's noise (Nyquist) */
+export function collisionStep(p: HillParams, n: number): number {
+  // value noise has one feature per lattice unit; each octave halves it (hillHeights: base at frequency / 10 per meter)
+  const base = 10 / (p.frequency * 2 ** (Math.max(1, Math.round(p.octaves)) - 1));
+  // the bumps: two octaves at the bump spacing
+  const bumps = (p.bumps ?? 0) > 0 ? Math.max(0.1, p.bumpSize ?? 0.6) / 2 : Infinity;
+  const spacing = Math.max(p.sizeX, p.sizeY) / (n - 1);
+  return Math.max(1, Math.round(Math.min(base, bumps) / 2 / spacing));
+}
+
 export function hillShapes(p: HillParams): Shape[] {
   const { n, heights } = hillHeights(p);
   const top = Math.max(p.amplitude + Math.max(0, p.bumps ?? 0), 1e-3);
@@ -1041,6 +1053,7 @@ export function hillShapes(p: HillParams): Shape[] {
         const row = n - 1 - Math.floor(i / n);
         return heights[row * n + (i % n)] / top;
       }),
+      collisionStep: collisionStep(p, n),
     },
     rgba: rgba(p.color),
     role: "both",

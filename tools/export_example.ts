@@ -1,5 +1,4 @@
-// Writes the example worlds into examples/ as USD folders (<name>/scene.usda + their files):
-//   deno run -A tools/export_example.ts [parent dir]
+// Writes the example worlds into examples/ as USD folders: deno run -A tools/export_example.ts [parent dir]
 import { WorldStore } from "../backend/usd.ts";
 import { testCourse } from "../src/world/examples.ts";
 import { clutterYard } from "../src/world/examples_clutter.ts";

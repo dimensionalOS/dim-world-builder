@@ -27,6 +27,7 @@ import {
   floorLevels,
   ghost,
   livelyMaterials,
+  pendingLoads,
   slabAO,
 } from "./three_world.ts";
 import { bakeFloorAO, clearFloorAO, type FloorAO, floorAO } from "./floor_ao.ts";
@@ -63,12 +64,14 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
     <Scene3D
       fixedFrame="world"
       style={{ position: "absolute", inset: 0 }}
-      cameraPosition={[-9, -12, 10]}
-      cameraTarget={[2, 0, 0]}
       gridSize={120}
       grid={mode !== "view"}
       viewCube="top-right"
       onViewer={(viewer) => {
+        // the view until a world is framed (not Scene3D's camera props: they land after, undoing the framing)
+        viewer.controls.target.set(2, 0, 0);
+        viewer.camera.position.set(-9, -12, 10);
+        viewer.controls.update();
         const track = () => {
           const t = viewer.controls.target;
           view.center = [t.x, t.y, 0];
@@ -293,9 +296,7 @@ function exposeForAutomation(viewer: {
           viewer.controls.update();
           viewer.requestRender();
         };
-        // again after the scene's own camera easing settles
         place();
-        setTimeout(place, 400);
       },
       state: () => getState(),
     },
@@ -476,7 +477,7 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
     [],
   );
   const framed = useRef(-1);
-  const aoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const aoFrame = useRef(0);
   const aoByFloor = useRef(new Map<string, FloorAO>());
   const opened = useEditor((s) => s.opened);
   worldRef.current = world;
@@ -622,10 +623,11 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
         if (m && slabAO.has(m)) slabAO.set(m, shared);
       });
     }
-    // the floors' sky occlusion, re-baked shortly after the world (or a late-loading model) changes
+    // the floors' sky occlusion, baked once the world and every model and image it waits on have loaded (next frame)
     const bake = () => {
-      clearTimeout(aoTimer.current);
-      aoTimer.current = setTimeout(() => {
+      if (pendingLoads > 0) return;
+      cancelAnimationFrame(aoFrame.current);
+      aoFrame.current = requestAnimationFrame(() => {
         const start = performance.now();
         for (const floor of project.floors) {
           const slab = objects.get(`slab:${floor.id}`);
@@ -658,7 +660,7 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
           dimWorldBuilderAO: { ms: performance.now() - start, floors: aoByFloor.current },
         });
         live.viewer.requestRender();
-      }, 250);
+      });
     };
     // a different world was opened: frame all of it (once; an empty world is never framed later)
     const justOpened = framed.current !== opened;
@@ -673,9 +675,7 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
         live.viewer.controls.update();
         live.viewer.requestRender();
       };
-      // after the scene's own first camera placement
       place();
-      setTimeout(place, 400);
     } else if (justOpened && framedBodies.length) {
       // the items, not the (huge) floor slabs
       const bounds = new THREE.Box3();
@@ -691,9 +691,7 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
         live.viewer.controls.update();
         live.viewer.requestRender();
       };
-      // after the scene's own first camera placement
       frame();
-      setTimeout(frame, 400);
     }
     bake();
     live.viewer.requestRender();

@@ -1,22 +1,4 @@
-"""World Builder's USD: writing a world as a USD scene sim2 loads, reading any USD back as a world, and packaging.
-
-A world's scene (Z up, meters), with <root> its name:
-
-    /<root>                         Xform, the default prim; its customData keeps nothing, the layer's keeps the project
-      Geometry/<body>               Xform per item (customData dim_world_builder.item = the item) or floor slab
-        <shape>                     Cube / Cylinder / Sphere / Mesh, or an Xform referencing a mesh asset's layer
-      spawns/<spawn>                Xform applying DimosSpawnAPI, its guide Cube child the volume it accepts
-      Views/<view>                  Camera per remembered view
-      <import>                      Xform referencing an imported USD file's default prim; its moved prims carry
-                                    overrides, its deleted ones active = false
-      Materials/, Physics/          display colors and the physics material
-    /PhysicsScene
-
-Collision: a shape with role "both" or "collision" has PhysicsCollisionAPI; a "collision" one is a guide (hidden from
-renders) in MuJoCo geom group 3 (hidden from cameras and lidar); a "visual" one has no collision. Meshes collide as
-their convex hull (MuJoCo's rule), so a hill collides as one convex prism per triangle. A mover is a kinematic rigid
-body welded in place (MuJoCo's USD reader has no mocap); its path is in its customData.
-"""
+"""World Builder's USD: worlds written as scenes sim2 loads, any USD read back as a world, imports, export, checks."""
 
 from __future__ import annotations
 
@@ -279,7 +261,7 @@ def asset_layer(asset: dict[str, Any], cache_dir: Path) -> Path:
 # ---------------------------------------------------------------- writing a world
 
 
-def _shape(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: Materials, asset_layers: dict[str, Path]) -> None:
+def _shape(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: Materials, asset_layers: dict[str, Path], cache_dir: Path) -> None:
     role = shape.get("role", "both")
     if role == "editor":
         return
@@ -290,7 +272,7 @@ def _shape(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: M
     if kind == "hfield":
         holder = UsdGeom.Xform.Define(stage, path)
         _set_pose(holder, pos, quat)
-        holder.GetPrim().GetReferences().AddReference(str(hfield_layer(shape, asset_layers["__cache__"])))
+        holder.GetPrim().GetReferences().AddReference(str(hfield_layer(shape, cache_dir)))
         return
     if kind == "mesh" and shape.get("meshFile"):
         file = shape["meshFile"]
@@ -330,7 +312,7 @@ def _shape(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: M
         texture = shape.get("textureFile")
         gprim = UsdGeom.Mesh.Define(stage, path)
         gprim.GetPrim().GetReferences().AddReference(
-            str(mesh_layer(mesh, asset_layers["__cache__"], with_texcoords=bool(texture)))
+            str(mesh_layer(mesh, cache_dir, with_texcoords=bool(texture)))
         )
         _set_pose(gprim, pos, quat)
         _role(gprim.GetPrim(), role, convex=True)
@@ -368,10 +350,9 @@ def _hfield(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: 
         return
     collision = UsdGeom.Scope.Define(stage, path.AppendChild("collision"))
     collision.CreatePurposeAttr(UsdGeom.Tokens.guide)
-    floor = float(points[:, 2].min()) - max(base, 0.05)
-    # one prism per triangle of a coarser grid (cells about COLLISION_CELL wide): a fine display grid would be
-    # tens of thousands of bodies of collision
-    points, tri = _coarse_grid(heights, sx, sy)
+    floor = float(points[:, 2].min()) - base
+    # one prism per triangle of the samples the shape's collisionStep keeps (the noise's Nyquist rate)
+    points, tri = _coarse_grid(heights, sx, sy, int(h.get("collisionStep", 1)))
     prism_faces = [0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5]
     for k, (a, b, c) in enumerate(tri):
         corners = points[[a, b, c]]
@@ -410,8 +391,7 @@ def mesh_layer(mesh: dict[str, Any], cache_dir: Path, with_texcoords: bool = Fal
 
 
 def _spec_files(spec: Sdf.PrimSpec) -> set[str]:
-    """The files one prim spec names (references, payloads, its assetInfo identifier, asset-valued attributes), as
-    absolute paths: what sim2's skeleton check hashes."""
+    """The files one prim spec names (arcs, assetInfo identifier, asset attributes), as absolute paths."""
     named: list[str] = []
     for has_arcs, key in ((spec.hasReferences, "references"), (spec.hasPayloads, "payload")):
         if not has_arcs:
@@ -441,8 +421,7 @@ def _spec_files(spec: Sdf.PrimSpec) -> set[str]:
 
 
 def stamp_versions(root_file: Path) -> int:
-    """Give every prim that names files an assetInfo version declaring their sha256 ("sha256:<hex>:<hex>...", ordered
-    by path), written into the root layer: sim2 refuses a scene whose prims don't. Returns how many prims got one."""
+    """Declare each file-naming prim's files' sha256 in its assetInfo version (sim2 refuses a scene without)."""
     stage = Usd.Stage.Open(str(root_file))
     root = stage.GetRootLayer()
     named: dict[str, set[str]] = {}
@@ -472,8 +451,7 @@ def stamp_versions(root_file: Path) -> int:
 
 
 def hfield_layer(shape: dict[str, Any], cache_dir: Path) -> Path:
-    """A height field as a layer of its own (/Hill), kept by its content: thousands of collision prisms are written
-    once, not on every save."""
+    """A height field as a layer of its own (/Hill), kept by its content so its prisms are written once."""
     key = {k: shape.get(k) for k in ("hfield", "rgba", "role")}
     digest = hashlib.sha256((FORMAT + json.dumps(key, sort_keys=True)).encode()).hexdigest()[:16]
     out = Path(cache_dir) / "hills" / f"hill-{digest}.usdc"
@@ -493,35 +471,20 @@ def hfield_layer(shape: dict[str, Any], cache_dir: Path) -> Path:
     return out
 
 
-COLLISION_CELL = 0.15
-COLLISION_MAX_SIDE = 64
-
-
-def _coarse_grid(heights: np.ndarray, sx: float, sy: float) -> tuple[np.ndarray, np.ndarray]:
-    """The height field resampled (bilinear) to cells about COLLISION_CELL wide, as points and triangles."""
+def _coarse_grid(heights: np.ndarray, sx: float, sy: float, step: int) -> tuple[np.ndarray, np.ndarray]:
+    """Every step-th sample of the height field (and its last row and column), as points and triangles."""
     nrow, ncol = heights.shape
-    cols = int(min(ncol, COLLISION_MAX_SIDE, max(2, round(2 * sx / COLLISION_CELL) + 1)))
-    rows = int(min(nrow, COLLISION_MAX_SIDE, max(2, round(2 * sy / COLLISION_CELL) + 1)))
-    u = np.linspace(0, ncol - 1, cols)
-    v = np.linspace(0, nrow - 1, rows)
-    c0 = np.clip(np.floor(u).astype(int), 0, ncol - 2)
-    r0 = np.clip(np.floor(v).astype(int), 0, nrow - 2)
-    fu = (u - c0)[None, :]
-    fv = (v - r0)[:, None]
-    h = (
-        heights[r0][:, c0] * (1 - fu) * (1 - fv)
-        + heights[r0][:, c0 + 1] * fu * (1 - fv)
-        + heights[r0 + 1][:, c0] * (1 - fu) * fv
-        + heights[r0 + 1][:, c0 + 1] * fu * fv
-    )
-    xs = np.linspace(-sx, sx, cols)
-    ys = np.linspace(sy, -sy, rows)
+    rows = sorted(set(range(0, nrow, max(1, step))) | {nrow - 1})
+    cols = sorted(set(range(0, ncol, max(1, step))) | {ncol - 1})
+    xs = np.linspace(-sx, sx, ncol)[cols]
+    ys = np.linspace(sy, -sy, nrow)[rows]
     grid = np.stack(np.meshgrid(xs, ys), axis=-1)
-    points = np.concatenate([grid, h[..., None]], axis=-1).reshape(-1, 3)
+    points = np.concatenate([grid, heights[np.ix_(rows, cols)][..., None]], axis=-1).reshape(-1, 3)
+    width = len(cols)
     triangles = []
-    for r in range(rows - 1):
-        for c in range(cols - 1):
-            a, b, d, e = r * cols + c, r * cols + c + 1, (r + 1) * cols + c, (r + 1) * cols + c + 1
+    for r in range(len(rows) - 1):
+        for c in range(width - 1):
+            a, b, d, e = r * width + c, r * width + c + 1, (r + 1) * width + c, (r + 1) * width + c + 1
             triangles.append((a, d, b))
             triangles.append((b, d, e))
     return points, np.asarray(triangles, dtype=np.int64)
@@ -531,15 +494,14 @@ def _light(stage: Usd.Stage, path: Sdf.Path, light: dict[str, Any]) -> None:
     rgb = [float(v) for v in light.get("rgb", [1, 1, 1])]
     strength = max(rgb) or 1.0
     color = Gf.Vec3f(*[v / strength for v in rgb])
+    # the item's brightness as the light's intensity, its color as the color; its reach (USD has none) in customData
     if light.get("type") == "sun":
         usd_light = UsdLux.DistantLight.Define(stage, path)
-        usd_light.CreateIntensityAttr(2000.0 * strength)
     else:
         usd_light = UsdLux.SphereLight.Define(stage, path)
-        usd_light.CreateRadiusAttr(0.05)
-        usd_light.CreateIntensityAttr(5000.0 * strength)
         if light.get("type") == "spot":
             UsdLux.ShapingAPI.Apply(usd_light.GetPrim()).CreateShapingConeAngleAttr(float(light.get("angle", 45)))
+    usd_light.CreateIntensityAttr(strength)
     usd_light.CreateColorAttr(color)
     UsdLux.ShadowAPI.Apply(usd_light.GetPrim()).CreateShadowEnableAttr(bool(light.get("shadows", True)))
     _custom(usd_light.GetPrim(), "light", light)
@@ -564,12 +526,9 @@ def _camera(stage: Usd.Stage, path: Sdf.Path, view: dict[str, Any]) -> None:
     )
     camera = UsdGeom.Camera.Define(stage, path)
     camera.AddTransformOp().Set(m)
-    aperture = 24.0
     fov = math.radians(float(view.get("fov", 50)))
-    camera.CreateVerticalApertureAttr(aperture)
-    camera.CreateHorizontalApertureAttr(aperture * 16 / 9)
-    camera.CreateFocalLengthAttr(aperture / 2 / math.tan(fov / 2))
-    camera.CreateClippingRangeAttr(Gf.Vec2f(0.01, 1000))
+    # the focal length that gives the view's vertical field of view on USD's default film back
+    camera.CreateFocalLengthAttr(camera.GetVerticalApertureAttr().Get() / 2 / math.tan(fov / 2))
     _custom(camera.GetPrim(), "view", view)
 
 
@@ -597,18 +556,17 @@ def write_scene(desc: dict[str, Any], out: Path, cache_dir: Path) -> dict[str, A
     """Write a world description (src/world/usd.ts) as a USD scene at ``out``; mesh assets become layers in cache_dir."""
     out = Path(out)
     asset_layers = {asset_id: asset_layer(asset, cache_dir) for asset_id, asset in desc.get("assets", {}).items()}
-    asset_layers["__cache__"] = Path(cache_dir)
 
     def write(partial: Path) -> None:
         stage = Usd.Stage.CreateNew(str(partial))
-        _author_world(stage, desc, asset_layers)
+        _author_world(stage, desc, asset_layers, Path(cache_dir))
         stage.GetRootLayer().Save()
 
     _write_whole(out, write)
     return {"path": str(out)}
 
 
-def _author_world(stage: Usd.Stage, desc: dict[str, Any], asset_layers: dict[str, Path]) -> None:
+def _author_world(stage: Usd.Stage, desc: dict[str, Any], asset_layers: dict[str, Path], cache_dir: Path) -> None:
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)
     UsdPhysics.SetStageKilogramsPerUnit(stage, 1.0)
@@ -665,7 +623,7 @@ def _author_world(stage: Usd.Stage, desc: dict[str, Any], asset_layers: dict[str
             while shape_name in shape_names:
                 shape_name = f"{shape_name}_"
             shape_names.add(shape_name)
-            _shape(stage, path.AppendChild(shape_name), shape, materials, asset_layers)
+            _shape(stage, path.AppendChild(shape_name), shape, materials, asset_layers, cache_dir)
         for index, light in enumerate(body.get("lights") or []):
             _light(stage, path.AppendChild(f"light{index}" if index else "light"), light)
 
@@ -788,8 +746,7 @@ def _bounds(prim: Usd.Prim, frame: Gf.Matrix4d) -> tuple[list[float], list[float
 
 
 def inspect(path: str) -> dict[str, Any]:
-    """What a USD file holds for World Builder: its project data (if World Builder wrote it), and its prims sorted
-    into World Builder's own items, spawn points, views, imports, and the rest (prims to take as imported items)."""
+    """A USD file sorted into World Builder's project data, items, spawn points, views, imports and other prims."""
     stage = Usd.Stage.Open(str(path), Usd.Stage.LoadAll)
     root = stage.GetDefaultPrim() or next(iter(stage.GetPseudoRoot().GetChildren()), None)
     if root is None:
@@ -953,8 +910,7 @@ def localize(source: str, out_dir: Path) -> Path:
 
 
 def prepare_import(source: str, out_dir: Path, hidden: Iterable[str] = (), copy: bool = True) -> dict[str, Any]:
-    """Make an import: a self-contained copy of ``source`` in out_dir, plus display.glb (one node per item prim, in
-    the item's frame) and meta.json: the file, its correction to Z up / meters, and its item prims."""
+    """A self-contained copy of ``source`` in out_dir, with display.glb (one node per prim) and meta.json."""
     out_dir = Path(out_dir)
     hidden = set(hidden)
     root_file = localize(source, out_dir / "usd") if copy else Path(source)
@@ -1228,8 +1184,7 @@ def _empty_glb() -> bytes:
 
 
 def export(desc: dict[str, Any], out: Path, form: str, cache_dir: Path, root_file: str = "scene.usda", clean: bool = False) -> dict[str, Any]:
-    """Write the world and localize it: ``dir`` -> out/<root_file> + every file it uses (relative paths, written over
-    what's there); ``usdz`` -> one package at out (a .usdz path)."""
+    """The world as ``dir`` (out/<root_file> and every file it uses, relative) or ``usdz`` (one package at out)."""
     out = Path(out)
     with tempfile.TemporaryDirectory(prefix="dwb-export-") as scratch:
         scene = Path(scratch) / (root_file if form != "usdz" else "scene.usda")
@@ -1274,9 +1229,7 @@ def unresolved(path: str) -> list[str]:
 
 
 def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02) -> dict[str, Any]:
-    """Pairs of items whose collision shapes interpenetrate. ``owners``: prim path (of an item's body, or an imported
-    prim) -> {key, name, kind, support}. MuJoCo skips contacts within a body and between bodies fixed to the world, so
-    every owner's geoms move into a body of their own with a free joint; one mj_forward, gravity off, reports contacts."""
+    """Interpenetrating item pairs: each owner's geoms move into a free body of its own, then one mj_forward."""
     import mujoco
     import mujoco._usd  # noqa: F401  (MuJoCo's USD reader)
 

@@ -1,7 +1,4 @@
-"""usd_world on small worlds: written scenes read back, spawn points, both export forms, imports, the clip check.
-
-uv run --project cooker pytest cooker/test_usd_world.py
-"""
+"""usd_world on small worlds (uv run --project cooker pytest): read back, spawn points, exports, imports, clips."""
 
 import hashlib
 import json

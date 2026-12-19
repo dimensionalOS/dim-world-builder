@@ -1,5 +1,4 @@
-// Project -> the description cooker/usd_world.py writes as a USD scene (the save format and the export). Pure: the
-// backend passes where mesh assets and textures live on its machine.
+// Project -> the description cooker/usd_world.py writes as a USD scene (the save format and the export).
 
 import { buildWorld, type Shape } from "./geometry.ts";
 import { keyedProject, packageName } from "./keys.ts";

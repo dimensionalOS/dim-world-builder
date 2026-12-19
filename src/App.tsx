@@ -72,6 +72,7 @@ import {
 } from "./editor/store.ts";
 import { makeItem } from "./world/defaults.ts";
 import { importItems, type ImportMeta } from "./world/usd_read.ts";
+import { oneAtATime } from "./editor/one_at_a_time.ts";
 import { cameraListeners, view } from "./editor/palette.ts";
 
 type Tab = "shapes" | "items" | "builders" | "scene" | "nav" | "views";
@@ -131,11 +132,10 @@ export function App() {
     else save(false).finally(() => !autosaveHeld && location.reload());
   }, { topic: "reload" });
 
-  // autosave: the project file in the app's data folder, a moment after the last change
+  // autosave: every change, one save at a time (changes made during a save go out with the next)
   useEffect(() => {
-    if (revision === 0 || autosaveHeld) return;
-    const timer = setTimeout(() => save(false), 800);
-    return () => clearTimeout(timer);
+    if (revision === 0) return;
+    autosave();
   }, [revision]);
 
   useSelectionReport();
@@ -436,6 +436,10 @@ function loadSaved(project: Project) {
   savedRevision = getState().revision;
   autosaveHeld = false;
 }
+
+const autosave = oneAtATime(() =>
+  autosaveHeld || getState().revision === savedRevision ? Promise.resolve() : save(false)
+);
 
 /** take the saved world as it is now (keeping the view and the selection) */
 function pullLatest(name: string) {
@@ -871,10 +875,7 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
     setBusy(true);
     try {
       let job = await api.usdImportStatus((await api.startUsdImportUpload(file)).job);
-      while (job.state === "running") {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        job = await api.usdImportStatus(job.id);
-      }
+      while (job.state === "running") job = await api.usdImportStatus(job.id, job.seen);
       if (job.state === "failed" || !job.result) throw new Error(job.stage);
       done(worldFromImport(file.name.replace(/\.[^.]+$/, ""), job.id, job.result.import));
     } catch (error) {
@@ -1121,8 +1122,13 @@ function ImportDialog(
   const [usdJob, setUsdJob] = useState<api.UsdImportJob | null>(null);
   useEffect(() => {
     if (!usdJob || usdJob.state !== "running") return;
-    const timer = setTimeout(() => api.usdImportStatus(usdJob.id).then(setUsdJob), 500);
-    return () => clearTimeout(timer);
+    let current = true;
+    api.usdImportStatus(usdJob.id, usdJob.seen).then((next) => current && setUsdJob(next)).catch(
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
   }, [usdJob]);
   useEffect(() => {
     if (usdJob?.state === "done" && usdJob.result) {
@@ -1140,8 +1146,11 @@ function ImportDialog(
   const [job, setJob] = useState<api.CookJob | null>(null);
   useEffect(() => {
     if (!job || job.state !== "running") return;
-    const timer = setTimeout(() => api.importStatus(job.id).then(setJob), 400);
-    return () => clearTimeout(timer);
+    let current = true;
+    api.importStatus(job.id, job.seen).then((next) => current && setJob(next)).catch(() => {});
+    return () => {
+      current = false;
+    };
   }, [job]);
   useEffect(() => {
     if (job?.state === "done" && job.asset) {
@@ -1281,8 +1290,9 @@ function ImportDialog(
 function useSelectionReport() {
   useEffect(() => {
     let last = "";
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const report = (always = false) => {
+    let always = false;
+    // one report in flight; a drag's many changes meanwhile go out as one, the newest
+    const report = oneAtATime(async () => {
       // a page in the background (another tab, a hidden Desktop window) isn't the one the user is selecting in
       if (document.visibilityState !== "visible") return;
       const { project, selection } = getState();
@@ -1290,20 +1300,19 @@ function useSelectionReport() {
       const sent = JSON.stringify([project.name, selection, items]);
       if (sent === last && !always) return;
       last = sent;
-      api.reportSelection(project.name, selection, items).catch(() => {});
-    };
-    // a drag changes the selected items many times a second: report once it settles
-    const unsubscribe = subscribe(() => {
-      clearTimeout(timer);
-      timer = setTimeout(report, 150);
+      always = false;
+      await api.reportSelection(project.name, selection, items);
     });
-    const front = () => report(true);
+    const unsubscribe = subscribe(report);
+    const front = () => {
+      always = true;
+      report();
+    };
     addEventListener("focus", front);
     document.addEventListener("visibilitychange", front);
-    report(true);
+    front();
     return () => {
       unsubscribe();
-      clearTimeout(timer);
       removeEventListener("focus", front);
       document.removeEventListener("visibilitychange", front);
     };

@@ -84,6 +84,8 @@ export const exportWorld = (project: Project, parentDir: string, format: "dir" |
 /** what importing a USD file made: a copy in the app's data and its prims (backend: cooker/usd_world.py prepare_import) */
 export interface UsdImportJob {
   id: string;
+  /** what this status shows, to pass back as `after` */
+  seen?: string;
   state: "running" | "done" | "failed";
   stage: string;
   result?: { import: ImportMeta & { id: string } };
@@ -100,8 +102,13 @@ export function startUsdImportUpload(file: File) {
     { method: "POST", body: file },
   );
 }
-export const usdImportStatus = (job: string) =>
-  json<UsdImportJob>(`api/internal/import-usd/${encodeURIComponent(job)}`);
+/** a USD import's state; with `after` (a status's `seen`), the server answers when it next changes */
+export const usdImportStatus = (job: string, after?: string) =>
+  json<UsdImportJob>(
+    `api/internal/import-usd/${encodeURIComponent(job)}${
+      after ? `?after=${encodeURIComponent(after)}` : ""
+    }`,
+  );
 
 export interface DirListing {
   path: string;
@@ -124,6 +131,8 @@ export const listDirs = (path: string) =>
 
 export interface CookJob {
   id: string;
+  /** what this status shows, to pass back as `after` */
+  seen?: string;
   name: string;
   state: "running" | "done" | "failed";
   stage: string;
@@ -136,7 +145,9 @@ export function startImport(file: File, name: string, height: number | null) {
   const query = new URLSearchParams({ name, ext, ...(height ? { height: String(height) } : {}) });
   return json<{ job: string }>(`api/internal/import?${query}`, { method: "POST", body: file });
 }
-export const importStatus = (job: string) => json<CookJob>(`api/internal/import/${job}`);
+/** a cook's state; with `after` (a status's `seen`), the server answers when it next changes */
+export const importStatus = (job: string, after?: string) =>
+  json<CookJob>(`api/internal/import/${job}${after ? `?after=${encodeURIComponent(after)}` : ""}`);
 
 /** one item clipping into another (backend: cooker/check_clips.py, MuJoCo contacts), classified (world/clips.ts) */
 export type { Clip } from "./world/clips.ts";

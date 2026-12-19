@@ -1,5 +1,4 @@
-// Saving and reopening worlds through the USD worker: every example comes back as the same items.
-//   deno task test-usd   (runs cooker/usd_worker.py through uv)
+// Saving and reopening worlds through the USD worker (deno task test-usd): every example comes back as the same items.
 
 // node:assert, not jsr's: a new dependency would change deno.lock, and with it flake.nix's hashes on every system
 import assert from "node:assert/strict";

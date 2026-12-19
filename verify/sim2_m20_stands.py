@@ -1,12 +1,4 @@
-"""Put a simulated M20 on a spawn point of an exported world and check it stands; exit 1 if it doesn't.
-
-The world loads as sim2 loads any scene, Environment(<scene.usda>, "<root>/spawns/<spawn>"), into MujocoSim, with the
-M20's twins as dimos's m20 sim runs them: its controller (walking policy) on the Yesense IMU twin and the CtrlMcu twin,
-on the spawn point. Lidars, cameras and the nav stack are left out: they don't hold the robot up.
-
-Run from a dimos checkout with sim2 and the M20 packages (branch jeff/feat/m20_sim2), in its venv:
-    python verify/sim2_m20_stands.py ~/dimos_worlds/<world>/scene.usda --spawn main --seconds 10
-"""
+"""An M20 (its controller, IMU and CtrlMcu twins) on an exported world's spawn point in sim2: exit 1 unless it stands."""
 
 from __future__ import annotations
 
