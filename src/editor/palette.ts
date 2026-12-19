@@ -47,11 +47,14 @@ export const view: {
   camera: CameraHandle | null;
   /** the height above the active floor of the top surface at (x, y): what a new object should stand on */
   surfaceAt: (x: number, y: number, exclude?: string) => number;
+  /** the world point under a screen point (client px): what it hits, else the ground; null off the view */
+  pointAt: (clientX: number, clientY: number) => Vec3 | null;
 } = {
   center: [0, 0, 0],
   worldRoot: null,
   camera: null,
   surfaceAt: () => 0,
+  pointAt: () => null,
 };
 
 /** to the half meter across, keeping the height (the surface an object lands on) to the centimeter */

@@ -201,10 +201,12 @@ export function App() {
     </>
   );
   const inspector = <Inspector assets={assets} />;
+  const dropping = useFileDrop(refreshAssets);
 
   return (
     <div
       className={phone ? "dwb-phone" : undefined}
+      data-dropping={dropping || undefined}
       style={{
         position: "fixed",
         inset: 0,
@@ -215,6 +217,23 @@ export function App() {
       }}
     >
       <style>{layoutCss}</style>
+      {dropping && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 12,
+            zIndex: 20,
+            pointerEvents: "none",
+            display: "grid",
+            placeItems: "center",
+            border: "2px dashed var(--dimos-desktop--primary--fg--accent)",
+            borderRadius: "var(--dimos-desktop--effect--radius-lg)",
+          }}
+          data-testid="drop-zone"
+        >
+          <Text>Drop a .glb, .gltf, .obj or USD file to import it where you drop it</Text>
+        </div>
+      )}
       <header
         style={{
           display: "flex",
@@ -1284,6 +1303,98 @@ function ImportDialog(
       </div>
     </Modal>
   );
+}
+
+const MODEL_FILE = /\.(glb|gltf|obj)$/i;
+const USD_FILE = /\.(usd|usda|usdc|usdz)$/i;
+
+/** files dropped on the page come in where they're dropped: a .glb/.gltf/.obj cooked into an asset, a USD file imported */
+function useFileDrop(refreshAssets: () => Promise<unknown>): boolean {
+  const [dropping, setDropping] = useState(false);
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files");
+    const over = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setDropping(true);
+    };
+    const leave = (event: DragEvent) => {
+      if (event.relatedTarget === null) setDropping(false);
+    };
+    const drop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setDropping(false);
+      const at = view.pointAt(event.clientX, event.clientY) ?? view.center;
+      for (const file of [...(event.dataTransfer?.files ?? [])]) {
+        importDropped(file, at, refreshAssets).catch((error) =>
+          toast({ title: "Import", message: `${file.name}: ${error}`, tone: "danger" })
+        );
+      }
+    };
+    addEventListener("dragover", over);
+    addEventListener("dragleave", leave);
+    addEventListener("drop", drop);
+    return () => {
+      removeEventListener("dragover", over);
+      removeEventListener("dragleave", leave);
+      removeEventListener("drop", drop);
+    };
+  }, [refreshAssets]);
+  return dropping;
+}
+
+async function importDropped(file: File, at: Vec3, refreshAssets: () => Promise<unknown>) {
+  const name = file.name.replace(/\.[^.]+$/, "");
+  const { project } = getState();
+  const floor = project.floors.find((f) => f.id === project.activeFloor) ?? project.floors[0];
+  if (MODEL_FILE.test(file.name)) {
+    toast({ id: `drop-${file.name}`, title: "Importing", message: `${file.name}: cooking…` });
+    let job = await api.importStatus((await api.startImport(file, name, null)).job);
+    while (job.state === "running") job = await api.importStatus(job.id, job.seen);
+    if (job.state !== "done" || !job.asset) throw new Error(job.stage);
+    await refreshAssets();
+    addItem(makeItem("mesh", { source: "import", asset: job.asset.id }, {
+      name: job.asset.name,
+      floor: floor.id,
+      position: [at[0], at[1], at[2] - floor.elevation],
+    }));
+    toast({ id: `drop-${file.name}`, title: "Imported", message: file.name, tone: "ok" });
+    return;
+  }
+  if (!USD_FILE.test(file.name)) {
+    throw new Error("drop a .glb, .gltf, .obj or a USD file (.usd, .usda, .usdc, .usdz)");
+  }
+  toast({ id: `drop-${file.name}`, title: "Importing", message: `${file.name}: reading…` });
+  let job = await api.usdImportStatus((await api.startUsdImportUpload(file)).job);
+  while (job.state === "running") job = await api.usdImportStatus(job.id, job.seen);
+  if (job.state !== "done" || !job.result) throw new Error(job.stage);
+  const { record, items } = importItems(
+    job.id,
+    job.result.import,
+    floor.id,
+    floor.elevation,
+    newItemId,
+  );
+  // its footprint's center lands where it was dropped; heights stay the file's
+  const xs = items.map((i) => i.position[0]), ys = items.map((i) => i.position[1]);
+  const dx = at[0] - (Math.min(...xs) + Math.max(...xs)) / 2;
+  const dy = at[1] - (Math.min(...ys) + Math.max(...ys)) / 2;
+  const moved = items.map((i) => ({
+    ...i,
+    position: [i.position[0] + dx, i.position[1] + dy, i.position[2]] as Vec3,
+  }));
+  edit((p) => ({
+    ...p,
+    usdImports: [...(p.usdImports ?? []), record],
+    items: [...p.items, ...moved],
+  }));
+  toast({
+    id: `drop-${file.name}`,
+    title: "Imported",
+    message: `${file.name}: ${items.length} prims`,
+    tone: "ok",
+  });
 }
 
 /** reports the world and selection to the backend (GET api/selection) when either changes or this page comes to the front */

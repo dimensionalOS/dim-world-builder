@@ -73,6 +73,10 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
         viewer.controls.target.set(2, 0, 0);
         viewer.camera.position.set(-9, -12, 10);
         viewer.controls.update();
+        view.pointAt = (x, y) => {
+          const hit = viewer.pick(x, y);
+          return hit ? [hit.point.x, hit.point.y, hit.point.z] : null;
+        };
         const track = () => {
           const t = viewer.controls.target;
           view.center = [t.x, t.y, 0];
