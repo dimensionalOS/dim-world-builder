@@ -1,6 +1,6 @@
 # the app's contract with Desktop: https://github.com/dimensionalOS/dimos-desktop-releases/blob/main/docs/create-apps/index.md
 title: World Builder
-version: "0.5.0"
+version: "0.6.0"
 spec-version: v1.9
 theme: 2 # reads only the --dimos-desktop--… theme variables, so Desktop serves /theme.css without the old short-name aliases
 uses:
@@ -13,11 +13,9 @@ uses:
             DIMOS_APP.dataDir: its own folder, for the worlds it keeps
             DIMOS_APP.desktopUrl: Desktop's loopback origin, which its own API is reached through
         endpoints:
-            # export/open with show: switch World Builder's open pages to the world, and open it in the user's window
-            - POST /ui/apps/{pkg}/frontend/{topic}
-            - POST /ui/apps/{pkg}/open
-            # dimos-react's zenoh client: where the zenoh-gateway and this app's namespace are
-            - GET /management/gateways/zenoh
+            - POST /ui/apps/{pkg}/frontend/{topic}: tells World Builder's open pages a world changed, opened or should reload
+            - POST /ui/apps/{pkg}/open: opens a world in the user's World Builder window (POST api/open with show)
+            - GET /management/gateways/zenoh: dimos-react's zenoh client finds the zenoh-gateway and this app's namespace
     # viewer mode: the running simulation's TF (robot + moving objects) and lidar, through Desktop's zenoh-gateway
     "@zenoh-gateway": ">=0.5 <0.6"
 # spec v1.2: the page only reads; it never publishes (no command topics)

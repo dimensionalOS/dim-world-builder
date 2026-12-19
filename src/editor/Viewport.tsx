@@ -1493,11 +1493,11 @@ function FloorMarkers() {
       tag.textContent = `${floor.name} · ${floor.elevation.toFixed(1)} m${
         floor.slab ? "" : " · no slab"
       }`;
+      const chip = "color: white; background: rgba(40,44,52,.7)"; // theme-ok: a white chip over the 3D world, in every theme
       tag.style.cssText =
-        `font: 500 11px system-ui; padding: 2px 6px; border-radius: 4px; pointer-events: none;
-        color: white; background: ${
-          floor.id === active ? "var(--dimos-desktop--primary--fg--accent)" : "rgba(40,44,52,.7)"
-        }`; // theme-ok: kept: white on a dark chip over the 3D world, the same in every theme
+        `font: 500 11px system-ui; padding: 2px 6px; border-radius: 4px; pointer-events: none; ${chip};${
+          floor.id === active ? " background: var(--dimos-desktop--primary--fg--accent)" : ""
+        }`;
       const label = new CSS2DObject(tag);
       label.position.set(x0, y0, z);
       root.add(label);
@@ -1605,11 +1605,12 @@ function NavOverlay() {
       if (anchor) {
         const tag = document.createElement("div");
         tag.textContent = label.label;
+        const chip = "color: white; background: rgba(40,44,52,.75)"; // theme-ok: a white chip over the 3D world, in every theme
+        const warn = "var(--dimos-desktop--primary--fg--warn, #c80)"; // theme-ok: the theme's warn, a fallback where it has none
         tag.style.cssText =
-          `font: 500 11px system-ui; padding: 1px 5px; border-radius: 4px; pointer-events: none;
-          color: white; background: ${
-            chosen ? "var(--dimos-desktop--primary--fg--warn, #c80)" : "rgba(40,44,52,.75)"
-          }`; // theme-ok: kept: white on a dark chip over the 3D world, the same in every theme
+          `font: 500 11px system-ui; padding: 1px 5px; border-radius: 4px; pointer-events: none; ${chip};${
+            chosen ? ` background: ${warn}` : ""
+          }`;
         const text = new CSS2DObject(tag);
         text.position.copy(anchor);
         root.add(text);
