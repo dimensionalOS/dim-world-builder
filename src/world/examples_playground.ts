@@ -295,7 +295,7 @@ export function playground(library: MeshAsset[], seed = 7): Project {
     { name: "courtyard", floor: ground, position: [6, 6.5, 0], yaw: Math.PI },
     { name: "office", floor: "upper", position: [0, 0, 0], yaw: 0 },
   ];
-  // remembered views for agents and tests: each exports as a MuJoCo camera named by its key
+  // remembered views for agents and tests: each exports as a Camera prim named by its key
   project.views = [
     { key: "overview", name: "Overview", eye: [-22, -26, 20], target: [0, 0, 0], fov: 50 },
     {

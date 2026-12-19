@@ -1500,9 +1500,14 @@ function ViewerOverlay() {
         Live view of a running simulation of this world: the robot and the moving objects follow the
         blueprint's TF.
       </Text>
+      <Text small muted>
+        Export it (a folder of USD files), then run a sim2 blueprint on it:
+      </Text>
       <CodeBlock
-        code={`dimos --simulation mujoco --transport zenoh --scene-package ~/dimos_worlds/${name} run unitree-go2-freewalk`}
-        language="sh"
+        code={`Environment(Path("~/dimos_worlds/${packageName(name)}/scene.usda").expanduser(), "${
+          packageName(name)
+        }/spawns/<spawn>")`}
+        language="py"
       />
       <Toggle
         size="sm"

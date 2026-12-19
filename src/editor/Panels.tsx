@@ -1552,7 +1552,7 @@ const NO_LABELS: Annotation[] = [];
 const KIND_ICON = { point: "pin", path: "line", area: "grid" } as const;
 
 /**
- * Labeled points, paths and areas on the floor being edited (exported as scene.json annotations): add one, click it
+ * Labeled points, paths and areas on the floor being edited (kept in the exported scene's layer data): add one, click it
  * out on the floor, then name and tag it. A nav test is a preset: a path tagged nav:mapping, goals tagged nav:goal.
  */
 export function LabelsPanel() {
@@ -1571,8 +1571,8 @@ export function LabelsPanel() {
   return (
     <div style={section} data-testid="labels-panel">
       <Text small muted>
-        Labeled points, paths and areas for tests and tools to read (scene.json annotations). Add
-        one, then click on the floor; Esc or Done when finished.
+        Labeled points, paths and areas for tests and tools to read (kept in the exported scene).
+        Add one, then click on the floor; Esc or Done when finished.
       </Text>
       <ButtonGroup>
         {(["point", "path", "area"] as const).map((kind) => (
@@ -1730,7 +1730,7 @@ function LabelEditor({ label }: { label: Annotation }) {
 // ── Views ──
 
 /**
- * Remembered camera views: save where the camera is, glide back to one with a click. Each exports as a MuJoCo camera
+ * Remembered camera views: save where the camera is, glide back to one with a click. Each exports as a USD Camera prim
  * named by its id, so a test or an agent can look from exactly there (render_view() in the exported package).
  */
 /** one shared empty list: a selector returning a fresh [] each call makes React re-render forever */
@@ -1749,7 +1749,7 @@ export function ViewsPanel() {
   return (
     <div style={section} data-testid="views-panel">
       <Text small muted>
-        Remembered camera views. Each exports as a MuJoCo camera named by its id, for agents and
+        Remembered camera views. Each exports as a USD Camera prim named by its id, for agents and
         tests to look from (render_view in the exported package, or GET api/views/image).
       </Text>
       <Button

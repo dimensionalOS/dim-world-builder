@@ -70,7 +70,7 @@ export interface WorldLight {
 }
 
 export interface Body {
-  /** MJCF body name and scene entity id */
+  /** its prim name in the exported scene (<root>/Geometry/<name>) */
   name: string;
   label: string;
   kind: string;
@@ -133,7 +133,7 @@ export function cameraLookAt(eye: Vec3, target: Vec3): WorldCamera["xyaxes"] {
 const IDENTITY: Quat = [0, 0, 0, 1];
 const rgba = (color: Rgb, alpha = 1): Rgba => [color[0], color[1], color[2], alpha];
 
-/** MJCF-safe, unique-ish body name from an item's name and id */
+/** a USD-safe, unique-ish body name from an item's name and id */
 export function bodyName(item: Item): string {
   if (item.key) return item.key;
   const base = item.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") ||

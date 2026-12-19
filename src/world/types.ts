@@ -311,7 +311,7 @@ export interface NavPlan {
 }
 
 /**
- * A labeled point, path or area on a floor, for tests and tools to read (exported as scene.json `annotations`). A nav
+ * A labeled point, path or area on a floor, for tests and tools to read (kept in the exported scene's layer data). A nav
  * test is a path tagged nav:mapping and points tagged nav:goal; other tests use other tags.
  */
 export interface Annotation {
@@ -344,14 +344,14 @@ export interface Project {
   annotations?: Annotation[];
   /** the old navigation test (projects before annotations); loading turns it into annotations */
   nav?: NavPlan;
-  /** remembered camera views, for people and agents to look from again (exported as MuJoCo cameras) */
+  /** remembered camera views, for people and agents to look from again (exported as USD Camera prims) */
   views?: CameraView[];
   groups?: ItemGroup[];
   /** USD files brought in, whose prims are items of kind "usd" */
   usdImports?: UsdImport[];
 }
 
-/** a remembered camera: where it looks from and at; `key` is its readable id and its MuJoCo camera's name */
+/** a remembered camera: where it looks from and at; `key` is its readable id and its Camera prim's name */
 export interface CameraView {
   key: string;
   name: string;

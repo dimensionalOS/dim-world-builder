@@ -409,7 +409,7 @@ const SCENES: Record<string, (demo: Demo) => Promise<void>> = {
     await demo.click("[data-testid=nav-add-goal]");
     await demo.slide("Goal tolerance", 4);
     await demo.say(
-      "Exported as scene.json annotations; verify/nav_eval.py runs it on any robot: Twist to walk, PoseStamped goals",
+      "Kept in the exported USD scene for tests to read: a mapping walk, then goals",
       4000,
     );
   },
@@ -535,7 +535,7 @@ const SCENES: Record<string, (demo: Demo) => Promise<void>> = {
     await demo.say("Jump back to a saved view any time", 600);
     await demo.click('[data-testid^="view-"]', 2500);
     await demo.say(
-      "Each view exports as a MuJoCo camera; render_view() and api/views/image give its picture",
+      "Each view exports as a USD Camera prim; api/views/image gives its picture",
       3000,
     );
   },
