@@ -20,7 +20,9 @@ export function RustRender() {
     [],
   );
   const stream = useCameraStream(on ? topic : null);
-  const draw = useMemo(() =>
+  const streamRef = useRef(stream);
+  streamRef.current = stream;
+  const draw: () => void = useMemo(() =>
     oneAtATime(async () => {
       const target = box.current;
       const camera = view.camera?.get();
@@ -43,6 +45,8 @@ export function RustRender() {
       });
       const answer = await response.json().catch(() => ({}));
       setState(response.ok ? "usdcam" : `usdcam: ${answer.error ?? response.status}`);
+      // frames sent while this page's video channel was still being set up never show: send one until one does
+      if (response.ok && !streamRef.current?.video.get().stream) draw();
     }), []);
   useEffect(() => {
     if (!on) return;
@@ -62,18 +66,6 @@ export function RustRender() {
       unsubscribe();
     };
   }, [on, draw]);
-  // a frame sent before the video track was up never shows: draw again once it is
-  useEffect(() => {
-    if (!stream) return;
-    let had = false;
-    const check = () => {
-      const has = Boolean(stream.video.get().stream);
-      if (has && !had) draw();
-      had = has;
-    };
-    check();
-    return stream.video.subscribe(check);
-  }, [stream, draw]);
   if (!on) return null;
   return (
     <div
