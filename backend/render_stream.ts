@@ -7,11 +7,11 @@ interface ZenohDeno {
   Config: new () => { insertJson5(path: string, value: string): unknown };
 }
 interface ZenohSession {
+  put(key: string, payload: Uint8Array): Promise<void>;
   declarePublisher(key: string): Promise<ZenohPublisher>;
   close(): Promise<void>;
 }
 interface ZenohPublisher {
-  put(payload: Uint8Array): Promise<void>;
   matchingListener(
     options: { handler: (status: { matching(): boolean }) => void },
   ): Promise<unknown>;
@@ -19,7 +19,7 @@ interface ZenohPublisher {
   undeclare(): Promise<void>;
 }
 
-/** a page's view: its publisher, the last frame for it, and whether its page listens yet */
+/** a page's view: a publisher (only to hear when its page listens), the last frame for it, and whether it listens yet */
 interface View {
   publisher: ZenohPublisher;
   last: Uint8Array | null;
@@ -113,8 +113,8 @@ export class RenderStream {
     }
     const state = await opened;
     state.last = encodeImage(rgb, width, height, this.#seq++);
-    // before its page listens a put goes nowhere: the matching listener sends the last frame once it does
-    if (state.matching) await state.publisher.put(state.last);
+    // until its page listens the matching listener holds it; then the session's put (a new publisher's first can be lost)
+    if (state.matching) await session.put(renderKey(view), state.last);
   }
 
   /** a view's publisher: a page that subscribes after its frame was made gets that frame then; it goes when the page does */
@@ -127,7 +127,7 @@ export class RenderStream {
         state.matching = status.matching();
         if (state.matching) {
           seen = true;
-          if (state.last) publisher.put(state.last).catch(() => {});
+          if (state.last) session.put(renderKey(view), state.last).catch(() => {});
         } else if (seen) {
           this.#views.delete(view);
           state.publisher.undeclare().catch(() => {});
