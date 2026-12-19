@@ -6,6 +6,7 @@ import {
   ButtonGroup,
   Checkbox,
   CodeBlock,
+  dismissToast,
   Field,
   IconButton,
   List,
@@ -107,9 +108,10 @@ export function App() {
       history.replaceState(null, "", location.pathname + location.hash);
       localStorageSet("dim-world-builder.seen-at", String(Date.now()));
       if (/^[~/]|\.usd[acz]?$/i.test(asked)) {
+        const opening = toast({ title: "Open", message: `Opening ${asked}…`, durationMs: 0 });
         api.openWorld({ path: asked, show: false }).then((r) => openSaved(r.opened)).catch((e) =>
           toast({ title: "Open", message: `${asked}: ${e}`, tone: "danger" })
-        );
+        ).finally(() => dismissToast(opening));
       } else openSaved(asked);
       return;
     }
@@ -458,9 +460,11 @@ let lastOpened = { name: "", at: 0 };
 function openSaved(name: string) {
   if (name === lastOpened.name && Date.now() - lastOpened.at < 3000) return;
   lastOpened = { name, at: Date.now() };
+  // a big world's first load after the server starts can take a while: say so until it's in
+  const opening = toast({ title: "Open", message: `Opening ${name}…`, durationMs: 0 });
   api.loadProject(name).then(loadSaved).catch((e) =>
     toast({ title: "Open", message: `${name}: ${e}`, tone: "danger" })
-  );
+  ).finally(() => dismissToast(opening));
 }
 
 // the revision last saved (or loaded): a newer one means edits not yet on the server
