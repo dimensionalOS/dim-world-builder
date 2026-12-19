@@ -7,8 +7,21 @@ interface ZenohDeno {
   Config: new () => { insertJson5(path: string, value: string): unknown };
 }
 interface ZenohSession {
-  put(key: string, payload: Uint8Array): Promise<void>;
+  declarePublisher(key: string): Promise<ZenohPublisher>;
   close(): Promise<void>;
+}
+interface ZenohPublisher {
+  put(payload: Uint8Array): Promise<void>;
+  matchingListener(
+    options: { handler: (status: { matching(): boolean }) => void },
+  ): Promise<unknown>;
+  undeclare(): Promise<void>;
+}
+
+/** a page's view: its publisher and the last frame sent on it */
+interface View {
+  publisher: ZenohPublisher;
+  last: Uint8Array | null;
 }
 
 /** where a page's view is published: dimos's key form, dimos/<topic>/<type> */
@@ -62,6 +75,7 @@ export class RenderStream {
   #connect: string;
   #session: Promise<ZenohSession> | null = null;
   #seq = 0;
+  #views = new Map<string, Promise<View>>();
 
   /** module: zenoh-deno's mod.ts; connect: DIMOS_APP's zenohConnect (endpoints, comma-separated; "" = none) */
   constructor(module: string, connect: string) {
@@ -89,12 +103,39 @@ export class RenderStream {
       this.#session.catch(() => this.#session = null);
     }
     const session = await this.#session;
-    await session.put(renderKey(view), encodeImage(rgb, width, height, this.#seq++));
+    let opened = this.#views.get(view);
+    if (!opened) {
+      opened = this.#open(session, view);
+      this.#views.set(view, opened);
+      opened.catch(() => this.#views.delete(view));
+    }
+    const state = await opened;
+    state.last = encodeImage(rgb, width, height, this.#seq++);
+    await state.publisher.put(state.last);
+  }
+
+  /** a view's publisher: a page that subscribes after its frame went out gets that frame then; it goes when the page does */
+  async #open(session: ZenohSession, view: string): Promise<View> {
+    const state: View = { publisher: await session.declarePublisher(renderKey(view)), last: null };
+    let seen = false;
+    await state.publisher.matchingListener({
+      handler: (status) => {
+        if (status.matching()) {
+          seen = true;
+          if (state.last) state.publisher.put(state.last).catch(() => {});
+        } else if (seen) {
+          this.#views.delete(view);
+          state.publisher.undeclare().catch(() => {});
+        }
+      },
+    });
+    return state;
   }
 
   async close() {
     const session = await this.#session?.catch(() => null);
     this.#session = null;
+    this.#views.clear();
     await session?.close();
   }
 }
