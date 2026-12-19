@@ -51,8 +51,8 @@ function assertSameItems(saved: Project, back: Project) {
       assert.ok(Math.abs(other.position[i] - v) < 1e-5, `${item.id} position`)
     );
     // a rotation and its negation are the same turn
-    const sign = Math.sign(item.rotation.reduce((sum, v, i) =>
-      sum + v * other.rotation[i], 0)) || 1;
+    const sign = Math.sign(item.rotation.reduce((sum, v, i) => sum + v * other.rotation[i], 0)) ||
+      1;
     item.rotation.forEach((v, i) =>
       assert.ok(
         Math.abs(other.rotation[i] * sign - v) < 1e-5,

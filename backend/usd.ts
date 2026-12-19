@@ -169,8 +169,7 @@ export class WorldStore {
       Object.fromEntries(list.map((a) => [a.id, a])),
       {
         assetDirs: dirs,
-        texture: (path) =>
-          `${this.#paths.root}/assets/${path.replace(/^\/+/, "")}`,
+        texture: (path) => `${this.#paths.root}/assets/${path.replace(/^\/+/, "")}`,
       },
     );
   }
@@ -262,9 +261,7 @@ export class WorldStore {
       // prims World Builder didn't write: the file itself becomes an import, minus what was taken as World Builder's
       const id = newImportId(inspected.root);
       const meta = await this.prepareImport(id, path, inspected.taken);
-      const ground = [...project.floors].sort((a, b) =>
-        a.elevation - b.elevation
-      )[0];
+      const ground = [...project.floors].sort((a, b) => a.elevation - b.elevation)[0];
       const { record, items } = importItems(
         id,
         meta,
@@ -338,10 +335,7 @@ async function exists(path: string) {
   return await Deno.stat(path).then(() => true, () => false);
 }
 
-export const newItemId = () =>
-  crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+export const newItemId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 
 export const newImportId = (name: string) =>
-  `${packageName(name || "imported").slice(0, 24)}_${
-    crypto.randomUUID().slice(0, 6)
-  }`;
+  `${packageName(name || "imported").slice(0, 24)}_${crypto.randomUUID().slice(0, 6)}`;
