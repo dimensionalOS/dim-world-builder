@@ -38,7 +38,6 @@ import {
   ViewsPanel,
 } from "./editor/Panels.tsx";
 import { Viewport } from "./editor/Viewport.tsx";
-import { RustRender } from "./editor/RustRender.tsx";
 import { ClipBadge } from "./editor/ClipBadge.tsx";
 import { layoutCss, Sheet, SidePanel, usePhone } from "./editor/Layout.tsx";
 import {
@@ -318,7 +317,6 @@ export function App() {
         )}
         <main style={{ flex: 1, position: "relative", minWidth: 0 }}>
           <Viewport assets={assetMap} />
-          <RustRender />
           {mode === "edit" ? <EditToolbar phone={phone} /> : <ViewerOverlay />}
           {mode === "edit" && <FloorPicker />}
           {mode === "edit" && !phone && (

@@ -17,7 +17,8 @@ export function RustRender() {
     const draw = oneAtATime(async () => {
       const target = canvas.current;
       const camera = view.camera?.get();
-      if (!alive || !target || !camera) return;
+      // opened 0: the placeholder world the page starts with, never saved, so usdcam has no scene to draw
+      if (!alive || !target || !camera || !getState().opened) return;
       const width = target.clientWidth;
       const height = target.clientHeight;
       if (!width || !height) return;
@@ -63,7 +64,8 @@ export function RustRender() {
   if (!on) return null;
   return (
     <div
-      style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
+      // over the 3D view, under its controls (z 2) and view cube (z 3)
+      style={{ position: "absolute", inset: 0, zIndex: 1, pointerEvents: "none" }}
       data-testid="rust-render"
     >
       <canvas ref={canvas} style={{ width: "100%", height: "100%", display: "block" }} />

@@ -56,6 +56,7 @@ const setNavToolTag = () => setNavTool("tag");
 import { themeColor } from "./theme_color.ts";
 import { cameraListeners, view } from "./palette.ts";
 import { PoseGizmo } from "./pose_gizmo.ts";
+import { RustRender } from "./RustRender.tsx";
 import { savedCamera } from "./saved_camera.ts";
 
 const SNAP = { translate: 0.1, rotate: Math.PI / 12, scale: 0.05 };
@@ -123,6 +124,7 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
       <NavOverlay />
       {mode === "view" && <LiveRobot />}
       <SceneControls />
+      <RustRender />
     </Scene3D>
   );
 }
