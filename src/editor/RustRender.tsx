@@ -8,7 +8,11 @@ import { oneAtATime } from "./one_at_a_time.ts";
 import { getState, subscribe, useEditor } from "./store.ts";
 
 // this page's own video: another page's camera never shows here
-const pageView = `v${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+// (getRandomValues: randomUUID is only on https pages, and Desktop is often plain http)
+const pageView = `v${
+  [...crypto.getRandomValues(new Uint8Array(6))].map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("")
+}`;
 
 export function RustRender() {
   const on = useEditor((s) => s.rustRender);
