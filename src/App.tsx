@@ -38,6 +38,7 @@ import {
   ViewsPanel,
 } from "./editor/Panels.tsx";
 import { Viewport } from "./editor/Viewport.tsx";
+import { RustRender } from "./editor/RustRender.tsx";
 import { ClipBadge } from "./editor/ClipBadge.tsx";
 import { layoutCss, Sheet, SidePanel, usePhone } from "./editor/Layout.tsx";
 import {
@@ -62,6 +63,7 @@ import {
   setMode,
   setNavTool,
   setPreviewMotion,
+  setRustRender,
   setShowCollision,
   setSnap,
   subscribe,
@@ -98,18 +100,35 @@ export function App() {
     refreshAssets();
     // ?open=<name>: a saved world (POST api/open sends Desktop here); #example opens the test course (handy for
     // demos); otherwise the last world worked on
-    const asked = new URLSearchParams(location.search).get("open");
+    // ?open=<a saved world, or a USD file or folder on this machine>&render=rust (the Rust render on)
+    const query = new URLSearchParams(location.search);
+    const asked = query.get("open");
+    if (query.get("render") === "rust") setRustRender(true);
     if (asked) {
       history.replaceState(null, "", location.pathname + location.hash);
-      openSaved(asked);
+      localStorageSet("dim-world-builder.seen-at", String(Date.now()));
+      if (/^[~/]|\.usd[acz]?$/i.test(asked)) {
+        api.openWorld({ path: asked, show: false }).then((r) => openSaved(r.opened)).catch((e) =>
+          toast({ title: "Open", message: `${asked}: ${e}`, tone: "danger" })
+        );
+      } else openSaved(asked);
       return;
     }
     if (location.hash === "#example" || location.hash === "#clutter") {
       loadProject(location.hash === "#example" ? testCourse() : clutterYard());
       return;
     }
+    // a world opened for the user (POST api/open) since this browser last loaded the page wins over the one it had
     const last = localStorageGet("dim-world-builder.project");
-    if (last) api.loadProject(last).then(loadSaved).catch(() => {});
+    const seen = Number(localStorageGet("dim-world-builder.seen-at") ?? 0);
+    localStorageSet("dim-world-builder.seen-at", String(Date.now()));
+    api.json<{ name?: string; at?: number }>("api/internal/last-opened").catch(
+      () => ({} as { name?: string; at?: number }),
+    )
+      .then((opened) => {
+        if (opened.name && (opened.at ?? 0) > seen) return openSaved(opened.name);
+        if (last) api.loadProject(last).then(loadSaved).catch(() => {});
+      });
   }, [refreshAssets]);
 
   // POST api/open (an agent, or this page's own Open dialog) announces the world to switch to
@@ -299,6 +318,7 @@ export function App() {
         )}
         <main style={{ flex: 1, position: "relative", minWidth: 0 }}>
           <Viewport assets={assetMap} />
+          <RustRender />
           {mode === "edit" ? <EditToolbar phone={phone} /> : <ViewerOverlay />}
           {mode === "edit" && <FloorPicker />}
           {mode === "edit" && !phone && (
@@ -606,6 +626,7 @@ function EditToolbar({ phone }: { phone: boolean }) {
   const snap = useEditor((s) => s.snap);
   const showCollision = useEditor((s) => s.showCollision);
   const previewMotion = useEditor((s) => s.previewMotion);
+  const rustRender = useEditor((s) => s.rustRender);
   const navTool = useEditor((s) => s.navTool);
   const [more, setMore] = useState(false);
   const switches = (
@@ -619,6 +640,13 @@ function EditToolbar({ phone }: { phone: boolean }) {
         data-testid="show-collision"
       />
       <FancyToggle />
+      <Toggle
+        size="sm"
+        value={rustRender}
+        onChange={setRustRender}
+        label="Rust render"
+        data-testid="rust-render-toggle"
+      />
       <Toggle
         size="sm"
         value={previewMotion}

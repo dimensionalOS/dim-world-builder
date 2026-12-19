@@ -66,6 +66,8 @@ export interface EditorState {
   fancy: Fancy;
   /** play the moving objects along their paths in the editor, as the simulation will */
   previewMotion: boolean;
+  /** the view drawn by usdcam (the Rust renderer) from the saved world's USD, over the editor's own */
+  rustRender: boolean;
   /** the item whose mover path clicks on the ground extend */
   drawingPath: string | null;
   /** clicks place a labeled point, extend a labeled path or area, or stick an AprilTag on a wall */
@@ -94,6 +96,7 @@ let state: EditorState = {
   showCollision: false,
   fancy: loadFancy(),
   previewMotion: false,
+  rustRender: false,
   drawingPath: null,
   navTool: null,
   labelTarget: null,
@@ -307,6 +310,7 @@ export function noticeRenderer(name: string) {
   }
 }
 export const setPreviewMotion = (previewMotion: boolean) => set({ previewMotion });
+export const setRustRender = (rustRender: boolean) => set({ rustRender });
 export const setDrawingPath = (drawingPath: string | null) => set({ drawingPath, navTool: null });
 
 export function selectedItem(): Item | null {

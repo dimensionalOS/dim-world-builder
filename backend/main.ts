@@ -26,8 +26,10 @@
 //   POST /api/internal/selection     private: a page reports its world and selection (body: { world, ids, items })
 //   POST /api/internal/camera        private: a page reports its view (body: { world, eye, target, fov })
 //   GET|PUT /api/internal/projects/<name>   private: load / autosave one project
+//   GET  /api/internal/last-opened   private: the world POST api/open opened last ({ name, at })
 //   GET  /api/internal/linked        private: saved worlds that also save to a file elsewhere ({ name: path })
 //   POST /api/internal/save-as       private: write the world to a .usda or .usdz anywhere; later saves go there too (body: { project, path })
+//   POST /api/internal/render        private: the saved world from a camera, drawn by usdcam (raw RGB8)
 //   POST /api/internal/import-usd    private: copy a USD file in as an import (body: { path } or the file's bytes, ?ext=)
 //   GET  /api/internal/import-usd/<job>?after=   private: an import's progress and result (the import + its prims)
 //   POST /api/internal/import?name=&height=  private: upload a .glb/.gltf/.obj; cooks it in the background
@@ -38,6 +40,7 @@
 //   GET  /files/images/<id>.<ext>    private: uploaded reference photos
 
 import { newImportId, newItemId, WorldStore } from "./usd.ts";
+import { RustRender } from "./render.ts";
 import { importItems, type ImportMeta } from "../src/world/usd_read.ts";
 import type { ImageParams, Item, MeshAsset, Project, Vec3 } from "../src/world/types.ts";
 import { emptyProject } from "../src/world/defaults.ts";
@@ -167,6 +170,11 @@ async function libraryModels(dirs: Record<string, string>): Promise<MeshAsset[]>
 }
 
 // ── saved worlds: USD files (backend/usd.ts); worlds saved as .json by older versions are converted once ──
+
+// usdcam (crates.io): the --usdcam flag, DIM_WORLD_BUILDER_USDCAM, or on the PATH
+const rustRender = new RustRender(
+  flag("usdcam") ?? Deno.env.get("DIM_WORLD_BUILDER_USDCAM") ?? "usdcam",
+);
 
 const store = new WorldStore({ root, cookerDir, dataDir, projectsDir, uv: uvBinary() }, { assets });
 
@@ -500,6 +508,8 @@ async function remember(name: string, text: string, source: Source, before: stri
 
 // a world opened from (or saved as) a file keeps saving to that file too: saved name -> its path
 const linksFile = `${dataDir}/linked_files.json`;
+// the world POST api/open opened last, and when
+const lastOpenedFile = `${dataDir}/last_opened.json`;
 const linkedFiles = () => readJson<Record<string, string>>(linksFile, {});
 
 const USD_FILE = /\.(usd|usda|usdc|usdz)$/i;
@@ -808,6 +818,10 @@ async function api(request: Request, url: URL): Promise<Response | null> {
       }, 404);
     }
     const project = await store.load(name);
+    // what a page that loads later shows (Desktop's links name the app, not the world)
+    await Deno.writeTextFile(lastOpenedFile, JSON.stringify({ name, at: Date.now() })).catch(
+      () => {},
+    );
     return json({
       opened: name,
       items: project?.items.length ?? 0,
@@ -1278,6 +1292,42 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     await Deno.writeTextFile(linksFile, JSON.stringify(links, null, 2));
     return json({ saved: links[name] });
   }
+  if (route === "POST /api/internal/render") {
+    // the saved world's USD from the page's camera, drawn by usdcam: raw RGB8, width * height * 3 bytes
+    const body = await request.json() as {
+      name?: string;
+      eye?: number[];
+      target?: number[];
+      fov?: number;
+      width?: number;
+      height?: number;
+    };
+    const name = safeName(body.name ?? "");
+    if (!await store.exists(name) || !body.eye || !body.target) {
+      return json({ error: "give { name (a saved world), eye, target, fov, width, height }" }, 400);
+    }
+    const width = Math.max(1, Math.round(body.width ?? 640));
+    const height = Math.max(1, Math.round(body.height ?? 480));
+    try {
+      const rgb = await rustRender.render({
+        scene: store.file(name),
+        eye: body.eye,
+        target: body.target,
+        fov: body.fov ?? 60,
+        width,
+        height,
+      });
+      return new Response(rgb as Uint8Array<ArrayBuffer>, {
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-width": String(width),
+          "x-height": String(height),
+        },
+      });
+    } catch (error) {
+      return json({ error: (error as Error).message }, 500);
+    }
+  }
   if (route === "POST /api/internal/import-usd") {
     const kind = request.headers.get("content-type") ?? "";
     if (kind.includes("application/json")) {
@@ -1301,6 +1351,9 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     return job
       ? json(await jobAfter(job, url.searchParams.get("after")))
       : json({ error: "no such job" }, 404);
+  }
+  if (route === "GET /api/internal/last-opened") {
+    return json(await readJson<{ name?: string; at?: number }>(lastOpenedFile, {}));
   }
   if (route === "GET /api/internal/linked") {
     return json(await linkedFiles());

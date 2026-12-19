@@ -40,6 +40,12 @@ group: its lidars and cameras skip them); a moving item is a kinematic rigid bod
 its path in `customData`; remembered views are Camera prims; mesh data lives in layers of its own
 and every prim naming a file declares its sha256 in `assetInfo["version"]`, which sim2 requires.
 
+**Rust render** (the toolbar switch): the saved world's USD drawn by
+[usdcam](https://crates.io/crates/usdcam) from the editor's camera, over the editor's own view, so
+you see the scene as sim2's camera does (its materials, lights, sky and look settings), with no
+blueprint running. The Desktop install ships usdcam; elsewhere it's `usdcam` on the PATH, or
+`--usdcam <path>`.
+
 ## Use an export in dimos (sim2)
 
 ```python
