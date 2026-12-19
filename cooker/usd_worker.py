@@ -18,9 +18,11 @@ def handle(cmd: str, args: dict) -> object:
     if cmd == "prepare_import":
         return usd_world.prepare_import(args["source"], Path(args["outDir"]), args.get("hidden", []), args.get("copy", True))
     if cmd == "clips":
-        return usd_world.clips(args["scene"], args["owners"], float(args.get("tolerance", 0.02)))
+        return usd_world.clips(args["scene"], args["owners"], float(args.get("tolerance", 0.02)), float(args.get("reach", 0.0)))
     if cmd == "render_view":
         return usd_world.render_view(args["scene"], args["camera"], int(args["width"]), int(args["height"]), args["out"])
+    if cmd == "model_sizes":
+        return usd_world.model_sizes(args["paths"])
     if cmd == "unresolved":
         return usd_world.unresolved(args["path"])
     if cmd == "ping":

@@ -300,7 +300,7 @@ def _textured_parts(stage: Usd.Stage, path: Sdf.Path, parts: list[dict[str, Any]
 # ---------------------------------------------------------------- writing a world
 
 
-def _shape(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: Materials, asset_layers: dict[str, Path], cache_dir: Path) -> None:
+def _shape(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: Materials, asset_layers: dict[str, Path], cache_dir: Path, models: set[str]) -> None:
     role = shape.get("role", "both")
     if role == "editor":
         return
@@ -321,6 +321,11 @@ def _shape(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: M
         holder = UsdGeom.Xform.Define(stage, path)
         _set_pose(holder, pos, quat)
         holder.AddScaleOp().Set(Gf.Vec3f(*[float(v) for v in file.get("scale", [1, 1, 1])]))
+        if file["asset"] in models:
+            # a library model: its own default prim (look, lod variants, colliders), instanced
+            holder.GetPrim().GetReferences().AddReference(str(layer))
+            holder.GetPrim().SetInstanceable(True)
+            return
         # the asset's look is one prim (its detail levels the "lod" variant set), each collision hull its own
         part = "visual" if role == "visual" else _name(Path(file["file"]).stem)
         holder.GetPrim().GetReferences().AddReference(str(layer), Sdf.Path("/Asset").AppendChild(part))
@@ -594,7 +599,11 @@ def _spawn(stage: Usd.Stage, path: Sdf.Path, spawn: dict[str, Any]) -> None:
 def write_scene(desc: dict[str, Any], out: Path, cache_dir: Path) -> dict[str, Any]:
     """Write a world description (src/world/usd.ts) as a USD scene at ``out``; mesh assets become layers in cache_dir."""
     out = Path(out)
-    asset_layers = {asset_id: asset_layer(asset, cache_dir) for asset_id, asset in desc.get("assets", {}).items()}
+    # an asset that is a USD model already (the model library) is referenced as it is; the rest get a layer made
+    asset_layers = {
+        asset_id: Path(asset["usd"]) if asset.get("usd") else asset_layer(asset, cache_dir)
+        for asset_id, asset in desc.get("assets", {}).items()
+    }
 
     def write(partial: Path) -> None:
         stage = Usd.Stage.CreateNew(str(partial))
@@ -606,6 +615,7 @@ def write_scene(desc: dict[str, Any], out: Path, cache_dir: Path) -> dict[str, A
 
 
 def _author_world(stage: Usd.Stage, desc: dict[str, Any], asset_layers: dict[str, Path], cache_dir: Path) -> None:
+    models = {asset_id for asset_id, asset in desc.get("assets", {}).items() if asset.get("usd")}
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)
     UsdPhysics.SetStageKilogramsPerUnit(stage, 1.0)
@@ -662,7 +672,7 @@ def _author_world(stage: Usd.Stage, desc: dict[str, Any], asset_layers: dict[str
             while shape_name in shape_names:
                 shape_name = f"{shape_name}_"
             shape_names.add(shape_name)
-            _shape(stage, path.AppendChild(shape_name), shape, materials, asset_layers, cache_dir)
+            _shape(stage, path.AppendChild(shape_name), shape, materials, asset_layers, cache_dir, models)
         for index, light in enumerate(body.get("lights") or []):
             _light(stage, path.AppendChild(f"light{index}" if index else "light"), light)
 
@@ -948,6 +958,21 @@ def localize(source: str, out_dir: Path) -> Path:
     return found
 
 
+def coarsest(stage: Usd.Stage, root: Usd.Prim) -> None:
+    """Every "lod" variant set under root on its coarsest level (the last listed of low/medium/high), in the session layer:
+    what the editor draws an imported scene with (its file keeps its own choice)."""
+    order = ["low", "medium", "high"]
+    with Usd.EditContext(stage, stage.GetSessionLayer()):
+        for prim in Usd.PrimRange(root):
+            sets = prim.GetVariantSets()
+            if not sets.HasVariantSet("lod"):
+                continue
+            lod = sets.GetVariantSet("lod")
+            known = [name for name in order if name in lod.GetVariantNames()]
+            if known:
+                lod.SetVariantSelection(known[0])
+
+
 def prepare_import(source: str, out_dir: Path, hidden: Iterable[str] = (), copy: bool = True) -> dict[str, Any]:
     """A self-contained copy of ``source`` in out_dir, with display.glb (one node per prim) and meta.json."""
     out_dir = Path(out_dir)
@@ -957,10 +982,11 @@ def prepare_import(source: str, out_dir: Path, hidden: Iterable[str] = (), copy:
     root = stage.GetDefaultPrim() or next(iter(stage.GetPseudoRoot().GetChildren()), None)
     if root is None:
         raise ValueError(f"{source} has no prims")
+    coarsest(stage, root)
     correction = _stage_correction(stage)
     cache = UsdGeom.XformCache()
     prims = []
-    meshes: list[tuple[str, list[tuple[np.ndarray, np.ndarray, tuple[float, float, float, float]]]]] = []
+    meshes: list[tuple[str, list[dict[str, Any]]]] = []
     for prim in candidates(root):
         rel = str(prim.GetPath().MakeRelativePath(root.GetPath()))
         if rel in hidden or _applies(prim, SPAWN_API) or _read_custom(prim, "generated") is not None:
@@ -975,8 +1001,8 @@ def prepare_import(source: str, out_dir: Path, hidden: Iterable[str] = (), copy:
         if not parts:
             continue
         node = f"p{len(prims)}"
-        low = np.min([p[0].min(axis=0) for p in parts], axis=0)
-        high = np.max([p[0].max(axis=0) for p in parts], axis=0)
+        low = np.min([p["vertices"].min(axis=0) for p in parts], axis=0)
+        high = np.max([p["vertices"].max(axis=0) for p in parts], axis=0)
         prims.append({
             "prim": rel,
             "name": prim.GetName(),
@@ -999,59 +1025,74 @@ def prepare_import(source: str, out_dir: Path, hidden: Iterable[str] = (), copy:
     return meta
 
 
-def _material_color(prim: Usd.Prim) -> tuple[float, float, float, float] | None:
-    material, _ = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()
-    if not material:
+def _primvar_value(prim: Usd.Prim, name: str) -> Any:
+    """A primvar's value on the gprim or the nearest ancestor that has it (primvars inherit down), else None."""
+    primvar = UsdGeom.PrimvarsAPI(prim).FindPrimvarWithInheritance(name)
+    if not primvar or not primvar.HasValue():
         return None
-    shader = material.ComputeSurfaceSource()[0]
-    if not shader:
-        return None
-    color = shader.GetInput("diffuseColor") or shader.GetInput("base_color")
-    rgb = None
-    if color:
-        for attribute in color.GetValueProducingAttributes():
-            value = attribute.Get()
-            if value is not None and not isinstance(value, Sdf.AssetPath):
-                try:
-                    rgb = [float(v) for v in value][:3]
-                except TypeError:
-                    rgb = None
-                if rgb is not None and len(rgb) == 3:
-                    break
-                rgb = None
-            elif attribute.GetPrim().IsA(UsdShade.Shader):
-                # a texture: its fallback, else a neutral gray
-                fallback = UsdShade.Shader(attribute.GetPrim()).GetInput("fallback")
-                value = fallback.Get() if fallback else None
-                rgb = [float(v) for v in value][:3] if value is not None else [0.75, 0.75, 0.75]
-                break
-    opacity = shader.GetInput("opacity")
+    value = primvar.ComputeFlattened()
+    return value if value is not None else primvar.Get()
+
+
+def _look(prim: Usd.Prim) -> tuple[tuple[float, float, float, float], str | None, str]:
+    """The color a gprim shows (its material's diffuse: a constant, a primvar it reads, or a texture's fallback; else its
+    displayColor), the texture file it shows if any, and the primvar holding that texture's uv."""
+    rgb: list[float] | None = None
+    texture: str | None = None
+    uv_name = "st"
     alpha = 1.0
-    if opacity:
-        for attribute in opacity.GetValueProducingAttributes():
-            value = attribute.Get()
-            if isinstance(value, (int, float)):
-                alpha = float(value)
-                break
-    if rgb is None:
-        return None
-    return (rgb[0], rgb[1], rgb[2], alpha)
-
-
-def _gprim_color(prim: Usd.Prim) -> tuple[float, float, float, float]:
-    found = _material_color(prim)
-    if found is not None:
-        return found
+    material, _ = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()
+    shader = material.ComputeSurfaceSource()[0] if material else None
+    color = (shader.GetInput("diffuseColor") or shader.GetInput("base_color")) if shader else None
+    for attribute in color.GetValueProducingAttributes() if color else []:
+        source = attribute.GetPrim()
+        node = UsdShade.Shader(source) if source.IsA(UsdShade.Shader) else None
+        kind = node.GetIdAttr().Get() if node else None
+        if kind and str(kind).startswith("UsdPrimvarReader"):
+            name = node.GetInput("varname").Get() if node.GetInput("varname") else None
+            value = _primvar_value(prim, str(name)) if name else None
+            if value is None and node.GetInput("fallback"):
+                value = node.GetInput("fallback").Get()
+            if value is not None and len(value):
+                first = value[0] if hasattr(value[0], "__len__") else value
+                rgb = [float(v) for v in first][:3]
+            break
+        if kind == "UsdUVTexture":
+            file = node.GetInput("file").Get() if node.GetInput("file") else None
+            texture = (file.resolvedPath or None) if isinstance(file, Sdf.AssetPath) else None
+            st = node.GetInput("st")
+            for reader in st.GetValueProducingAttributes() if st else []:
+                reader_node = UsdShade.Shader(reader.GetPrim())
+                if reader_node and reader_node.GetInput("varname"):
+                    uv_name = str(reader_node.GetInput("varname").Get())
+            fallback = node.GetInput("fallback").Get() if node.GetInput("fallback") else None
+            rgb = [float(v) for v in fallback][:3] if fallback is not None else [1.0, 1.0, 1.0]
+            break
+        value = attribute.Get()
+        if value is not None and not isinstance(value, Sdf.AssetPath):
+            try:
+                rgb = [float(v) for v in value][:3]
+            except TypeError:
+                rgb = None
+            break
+    opacity = shader.GetInput("opacity") if shader else None
+    for attribute in opacity.GetValueProducingAttributes() if opacity else []:
+        value = attribute.Get()
+        if isinstance(value, (int, float)):
+            alpha = float(value)
+            break
     gprim = UsdGeom.Gprim(prim)
-    colors = gprim.GetDisplayColorPrimvar().ComputeFlattened() if gprim else None
-    opacity = gprim.GetDisplayOpacityPrimvar().ComputeFlattened() if gprim else None
-    rgb = [float(v) for v in colors[0]] if colors else [0.7, 0.7, 0.7]
-    alpha = float(opacity[0]) if opacity else 1.0
-    return (rgb[0], rgb[1], rgb[2], alpha)
+    if rgb is None:
+        colors = gprim.GetDisplayColorPrimvar().ComputeFlattened() if gprim else None
+        rgb = [float(v) for v in colors[0]] if colors else [0.7, 0.7, 0.7]
+    shown = gprim.GetDisplayOpacityPrimvar().ComputeFlattened() if gprim else None
+    if shown:
+        alpha = min(alpha, float(max(shown)))
+    return (rgb[0], rgb[1], rgb[2], alpha), texture, uv_name
 
 
-def _triangles(prim: Usd.Prim, correction: Gf.Matrix4d, to_item: Gf.Matrix4d) -> Iterator[tuple[np.ndarray, np.ndarray, tuple[float, float, float, float]]]:
-    """Every renderable gprim under prim as (vertices in the item's frame, triangles, rgba)."""
+def _triangles(prim: Usd.Prim, correction: Gf.Matrix4d, to_item: Gf.Matrix4d) -> Iterator[dict[str, Any]]:
+    """Every renderable gprim under prim: vertices in the item's frame, triangles, rgba, and a texture with its uv."""
     cache = UsdGeom.XformCache()
     for child in Usd.PrimRange(prim, Usd.TraverseInstanceProxies()):
         imageable = UsdGeom.Imageable(child)
@@ -1066,15 +1107,18 @@ def _triangles(prim: Usd.Prim, correction: Gf.Matrix4d, to_item: Gf.Matrix4d) ->
             continue
         if not child.IsA(UsdGeom.Gprim):
             continue
-        made = _tessellate(child)
+        rgba, texture, uv_name = _look(child)
+        # a fully see-through shape (a collider kept for physics) isn't drawn
+        if rgba[3] <= 0:
+            continue
+        made = _tessellate(child, uv_name if texture else None)
         if made is None:
             continue
-        vertices, faces = made
         world = cache.GetLocalToWorldTransform(child) * correction * to_item
-        yield _transform(vertices, world), faces, _gprim_color(child)
+        yield {**made, "vertices": _transform(made["vertices"], world), "rgba": rgba, "texture": texture if made.get("uv") is not None else None}
 
 
-def _instanced(instancer_prim: Usd.Prim, correction: Gf.Matrix4d, to_item: Gf.Matrix4d) -> Iterator[tuple[np.ndarray, np.ndarray, tuple[float, float, float, float]]]:
+def _instanced(instancer_prim: Usd.Prim, correction: Gf.Matrix4d, to_item: Gf.Matrix4d) -> Iterator[dict[str, Any]]:
     instancer = UsdGeom.PointInstancer(instancer_prim)
     transforms = instancer.ComputeInstanceTransformsAtTime(Usd.TimeCode.Default(), Usd.TimeCode.Default())
     indices = instancer.GetProtoIndicesAttr().Get() or []
@@ -1090,12 +1134,12 @@ def _instanced(instancer_prim: Usd.Prim, correction: Gf.Matrix4d, to_item: Gf.Ma
         for child in Usd.PrimRange(proto):
             if not child.IsA(UsdGeom.Gprim):
                 continue
-            made = _tessellate(child)
-            if made is None:
+            rgba, texture, uv_name = _look(child)
+            made = _tessellate(child, uv_name if texture else None)
+            if made is None or rgba[3] <= 0:
                 continue
-            vertices, faces = made
             m = cache.GetLocalToWorldTransform(child) * proto_frame * instance * to_world
-            yield _transform(vertices, m), faces, _gprim_color(child)
+            yield {**made, "vertices": _transform(made["vertices"], m), "rgba": rgba, "texture": texture if made.get("uv") is not None else None}
 
 
 def _transform(vertices: np.ndarray, m: Gf.Matrix4d) -> np.ndarray:
@@ -1104,7 +1148,21 @@ def _transform(vertices: np.ndarray, m: Gf.Matrix4d) -> np.ndarray:
     return (homogeneous @ matrix)[:, :3]
 
 
-def _tessellate(prim: Usd.Prim) -> tuple[np.ndarray, np.ndarray] | None:
+def _fan(counts: np.ndarray) -> np.ndarray:
+    """Triangles over face corners (0..sum(counts)) by fanning each polygon from its first corner."""
+    if np.all(counts == 3):
+        return np.arange(int(counts.sum()), dtype=np.int64).reshape(-1, 3)
+    triangles = []
+    start = 0
+    for count in counts:
+        for k in range(1, int(count) - 1):
+            triangles.append((start, start + k, start + k + 1))
+        start += int(count)
+    return np.asarray(triangles, dtype=np.int64).reshape(-1, 3)
+
+
+def _tessellate(prim: Usd.Prim, uv_name: str | None = None) -> dict[str, Any] | None:
+    """A gprim's triangles in its own frame: vertices, faces, and its uv from primvar ``uv_name`` when asked."""
     import trimesh
 
     if prim.IsA(UsdGeom.Mesh):
@@ -1116,21 +1174,20 @@ def _tessellate(prim: Usd.Prim) -> tuple[np.ndarray, np.ndarray] | None:
             return None
         vertices = np.asarray(points, dtype=np.float64)
         counts_np = np.asarray(counts, dtype=np.int64)
-        indices_np = np.asarray(indices, dtype=np.int64)
-        if np.all(counts_np == 3):
-            faces = indices_np.reshape(-1, 3)
-        else:
-            faces_list = []
-            start = 0
-            for count in counts_np:
-                ring = indices_np[start:start + count]
-                for k in range(1, count - 1):
-                    faces_list.append((ring[0], ring[k], ring[k + 1]))
-                start += count
-            faces = np.asarray(faces_list, dtype=np.int64).reshape(-1, 3)
-        if mesh.GetOrientationAttr().Get() == UsdGeom.Tokens.leftHanded:
-            faces = faces[:, ::-1]
-        return vertices, faces
+        corners = np.asarray(indices, dtype=np.int64)
+        corner_faces = _fan(counts_np)
+        flip = mesh.GetOrientationAttr().Get() == UsdGeom.Tokens.leftHanded
+        primvar = UsdGeom.PrimvarsAPI(mesh).GetPrimvar(uv_name) if uv_name else None
+        uv = np.asarray(primvar.ComputeFlattened(), dtype=np.float64) if primvar and primvar.HasValue() else None
+        interpolation = primvar.GetInterpolation() if uv is not None else None
+        if uv is not None and interpolation == UsdGeom.Tokens.faceVarying and len(uv) == len(corners):
+            # a uv per face corner: each corner its own vertex
+            faces = corner_faces[:, ::-1] if flip else corner_faces
+            return {"vertices": vertices[corners], "faces": faces, "uv": uv}
+        faces = corners[corner_faces]
+        faces = faces[:, ::-1] if flip else faces
+        keep_uv = uv is not None and interpolation in (UsdGeom.Tokens.vertex, UsdGeom.Tokens.varying) and len(uv) == len(vertices)
+        return {"vertices": vertices, "faces": faces, "uv": uv if keep_uv else None}
     made = None
     if prim.IsA(UsdGeom.Cube):
         size = float(UsdGeom.Cube(prim).GetSizeAttr().Get() or 2.0)
@@ -1163,7 +1220,7 @@ def _tessellate(prim: Usd.Prim) -> tuple[np.ndarray, np.ndarray] | None:
         made.apply_transform(_axis_turn(plane.GetAxisAttr().Get()))
     if made is None:
         return None
-    return np.asarray(made.vertices, dtype=np.float64), np.asarray(made.faces, dtype=np.int64)
+    return {"vertices": np.asarray(made.vertices, dtype=np.float64), "faces": np.asarray(made.faces, dtype=np.int64), "uv": None}
 
 
 def _axis_turn(axis: str | None) -> np.ndarray:
@@ -1177,34 +1234,62 @@ def _axis_turn(axis: str | None) -> np.ndarray:
     return np.eye(4)
 
 
-def _write_display_glb(out: Path, nodes: list[tuple[str, list[tuple[np.ndarray, np.ndarray, tuple[float, float, float, float]]]]]) -> None:
-    """One glTF node per item (named by its node id), one mesh per color under it; Z up like the cooked assets."""
+def _write_display_glb(out: Path, nodes: list[tuple[str, list[dict[str, Any]]]]) -> None:
+    """One glTF node per item (named by its node id), one mesh per look (color, or texture) under it; Z up like the
+    cooked assets."""
     import trimesh
+    from PIL import Image
+
+    import levels
+
+    images: dict[str, Any] = {}
+
+    def image(path: str) -> Any:
+        if path not in images:
+            try:
+                full = Image.open(path).convert("RGBA")
+                # drawn at the coarsest level: its texture shrunk as levels.py shrinks a low level's
+                scale = float(np.sqrt(levels.LEVELS["low"]))
+                images[path] = full.resize((max(1, round(full.width * scale)), max(1, round(full.height * scale))))
+            except OSError:
+                images[path] = None
+        return images[path]
+
+    # one material per look, shared by every node (so each image is in the file once)
+    materials: dict[tuple[Any, ...], Any] = {}
+
+    def material(rgba: tuple[float, ...], texture: str | None) -> Any:
+        key = (rgba, texture)
+        if key not in materials:
+            materials[key] = trimesh.visual.material.PBRMaterial(
+                baseColorFactor=[int(round(c * 255)) for c in rgba],
+                baseColorTexture=image(texture) if texture else None,
+                metallicFactor=0.0,
+                roughnessFactor=0.8,
+                doubleSided=True,
+                alphaMode="BLEND" if rgba[3] < 1 else "OPAQUE",
+            )
+        return materials[key]
 
     scene = trimesh.Scene()
     for node, parts in nodes:
-        by_color: dict[tuple[float, float, float, float], list[tuple[np.ndarray, np.ndarray]]] = {}
-        for vertices, faces, rgba in parts:
-            key = tuple(round(float(c), 3) for c in rgba)
-            by_color.setdefault(key, []).append((vertices, faces))  # type: ignore[arg-type]
+        by_look: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+        for part in parts:
+            texture = part["texture"] if part["texture"] and image(part["texture"]) is not None else None
+            key = (tuple(round(float(c), 3) for c in part["rgba"]), texture)
+            by_look.setdefault(key, []).append(part)
         scene.graph.update(frame_to=node, frame_from=scene.graph.base_frame)
-        for k, (rgba, chunks) in enumerate(by_color.items()):
+        for k, ((rgba, texture), chunks) in enumerate(by_look.items()):
             offset = 0
-            all_vertices, all_faces = [], []
-            for vertices, faces in chunks:
-                all_vertices.append(vertices)
-                all_faces.append(faces + offset)
-                offset += len(vertices)
+            all_vertices, all_faces, all_uv = [], [], []
+            for chunk in chunks:
+                all_vertices.append(chunk["vertices"])
+                all_faces.append(chunk["faces"] + offset)
+                if texture:
+                    all_uv.append(chunk["uv"])
+                offset += len(chunk["vertices"])
             mesh = trimesh.Trimesh(vertices=np.concatenate(all_vertices), faces=np.concatenate(all_faces), process=False)
-            mesh.visual = trimesh.visual.TextureVisuals(
-                material=trimesh.visual.material.PBRMaterial(
-                    baseColorFactor=[int(round(c * 255)) for c in rgba],
-                    metallicFactor=0.0,
-                    roughnessFactor=0.8,
-                    doubleSided=True,
-                    alphaMode="BLEND" if rgba[3] < 1 else "OPAQUE",
-                )
-            )
+            mesh.visual = trimesh.visual.TextureVisuals(uv=np.concatenate(all_uv) if texture else None, material=material(rgba, texture))
             scene.add_geometry(mesh, geom_name=f"{node}_c{k}", node_name=f"{node}_c{k}", parent_node_name=node)
     out.parent.mkdir(parents=True, exist_ok=True)
     data = scene.export(file_type="glb") if nodes else _empty_glb()
@@ -1250,6 +1335,19 @@ def export(desc: dict[str, Any], out: Path, form: str, cache_dir: Path, root_fil
     return {"path": str(written), "files": files, "unresolved": unresolved(str(written))}
 
 
+def model_sizes(paths: list[str]) -> dict[str, list[float]]:
+    """Each USD model's bounding box size (its default prim, as drawn)."""
+    sizes = {}
+    for path in paths:
+        stage = Usd.Stage.Open(path, Usd.Stage.LoadAll)
+        root = stage.GetDefaultPrim() if stage else None
+        if not root:
+            continue
+        box = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render]).ComputeWorldBound(root).ComputeAlignedRange()
+        sizes[path] = [0.0, 0.0, 0.0] if box.IsEmpty() else [round(float(v), 4) for v in box.GetSize()]
+    return sizes
+
+
 def _ours(scene: Path) -> bool:
     """Whether World Builder wrote this scene file."""
     try:
@@ -1267,8 +1365,9 @@ def unresolved(path: str) -> list[str]:
 # ---------------------------------------------------------------- the clip check and view images, on a USD scene
 
 
-def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02) -> dict[str, Any]:
-    """Interpenetrating item pairs: each owner's geoms move into a free body of its own, then one mj_forward."""
+def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02, reach: float = 0.0) -> dict[str, Any]:
+    """Interpenetrating item pairs, and (``reach`` > 0) pairs that come within reach without touching: each owner's geoms
+    move into a free body of its own, then one mj_forward with every geom's margin at reach."""
     import mujoco
     import mujoco._usd  # noqa: F401  (MuJoCo's USD reader)
 
@@ -1310,6 +1409,7 @@ def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02
             except Exception:  # noqa: BLE001  (a field this MuJoCo lacks)
                 pass
         copy.name = f"clip::{geom.name}"
+        copy.margin = max(float(copy.margin), reach)
         copy.pos, copy.quat = world
         spec.delete(geom)
     # nothing is simulated: every body gets a stand-in inertia (one whose geoms moved out has none of its own)
@@ -1322,8 +1422,9 @@ def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
     pairs: dict[tuple[str, str], dict[str, Any]] = {}
+    near: dict[tuple[str, str], dict[str, Any]] = {}
     for contact in data.contact[: data.ncon]:
-        if contact.dist > -tolerance:
+        if -tolerance <= contact.dist <= 0 or contact.dist > reach:
             continue
         names = []
         for geom in (contact.geom1, contact.geom2):
@@ -1332,6 +1433,16 @@ def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02
         if None in names or names[0] == names[1]:
             continue
         a, b = sorted(names)  # type: ignore[type-var]
+        if contact.dist > 0:
+            gap = round(float(contact.dist), 4)
+            if (a, b) not in near or gap < near[(a, b)]["gap_m"]:
+                near[(a, b)] = {
+                    "a": {k: owners[a].get(k) for k in ("key", "name", "kind")},
+                    "b": {k: owners[b].get(k) for k in ("key", "name", "kind")},
+                    "gap_m": gap,
+                    "at": [round(float(v), 3) for v in contact.pos],
+                }
+            continue
         depth = round(-float(contact.dist), 3)
         known = pairs.get((a, b))
         if known is None or depth > known["depth_m"]:
@@ -1342,7 +1453,8 @@ def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02
                 "at": [round(float(v), 3) for v in contact.pos],
             }
     found = sorted(pairs.values(), key=lambda clip: -float(clip["depth_m"]))
-    return {"tolerance_m": tolerance, "clips": found}
+    gaps = sorted(near.values(), key=lambda gap: float(gap["gap_m"]))
+    return {"tolerance_m": tolerance, "clips": found, **({"reach_m": reach, "gaps": gaps} if reach > 0 else {})}
 
 
 def _geom_world(spec: Any, geom: Any, parent: Any) -> tuple[list[float], list[float]]:

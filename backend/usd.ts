@@ -272,15 +272,19 @@ export class WorldStore {
   }
 
   /** copy a USD file into this app's data as an import, with what the page draws it from */
+  /** a USD file as an import: drawn from a display.glb made in this app's data; `copy`: the file (and all it uses) copied
+   in too (an upload, which won't stay), else referenced where it is */
   async prepareImport(
     id: string,
     source: string,
     hidden: string[] = [],
+    copy = false,
   ): Promise<ImportMeta> {
     return await this.worker.request<ImportMeta>("prepare_import", {
       source,
       outDir: `${this.importsDir}/${id}`,
       hidden,
+      copy,
     });
   }
 

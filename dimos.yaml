@@ -102,6 +102,68 @@ provides:
                                     path:
                                         type: string
                                         description: the USD file on this machine (~ allowed)
+        /api/gaps:
+            post:
+                description: >-
+                    Structure that almost meets: pairs of walls, floors, rooms, columns or stairs whose collision shapes
+                    come within maxGap of each other without touching (an unjoined corner, a sliver between a wall and the
+                    floor). maxGap defaults to the narrowest spawn point's volume width, the opening no robot here fits
+                    through. Returns { maxGap_m, gaps: [{ a, b ({ key, name, kind }), gap_m, at [x,y,z] }], warnings }
+                x-when: you want to make sure a world's walls are joined, with no slits between pieces of structure
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    name:
+                                        type: string
+                                        description: a saved world's name
+                                    project:
+                                        type: object
+                                        description: a world as JSON, instead of a name
+                                    maxGap:
+                                        type: number
+                                        description: the widest gap to report, meters (default the narrowest spawn volume)
+        /api/convert:
+            post:
+                description: >-
+                    Cook a mesh file on this machine (.glb, .gltf or .obj) into an asset: turned Z up and onto the floor,
+                    split by color, convex collision hulls (CoACD), and medium and low detail levels. Waits for it (a big
+                    model takes a minute). Returns { asset } (its id, size, hulls, levels) to place with POST
+                    /api/project/items (kind mesh, params { source: import, asset })
+                x-when: you want to bring a 3D model file into World Builder as an asset
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    path:
+                                        type: string
+                                        description: the mesh file (~ allowed)
+                                    name:
+                                        type: string
+                                        description: the asset's name (default the file's)
+                                    height:
+                                        type: number
+                                        description: scale it to this height in meters (default as authored)
+        /api/bake:
+            post:
+                description: >-
+                    Make an imported asset's detail levels again (visual_medium.glb with a quarter of the triangles,
+                    visual_low.glb with a sixteenth, textures shrunk alike), each with its error in meters. Returns
+                    { levels }
+                x-when: an asset's visual.glb changed and its lower detail levels need remaking
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    asset:
+                                        type: string
+                                        description: the imported asset's id (GET /api/library lists them)
         /api/save-as:
             post:
                 description: >-

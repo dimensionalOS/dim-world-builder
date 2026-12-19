@@ -15,7 +15,7 @@ import {
   useTf,
   useViewer,
 } from "../three_view.ts";
-import { useSubscription } from "../ui.ts";
+import { toast, useSubscription } from "../ui.ts";
 import { buildWorld, type World } from "../world/geometry.ts";
 import { moverPose } from "../world/movers.ts";
 import { NAV_GOAL } from "../world/annotations.ts";
@@ -36,6 +36,7 @@ import { fadeGrid, gridFocus, SKY, skyDome, SUN_DIRECTION, windTime } from "./na
 import {
   addItem,
   addLabelPoint,
+  easeRendering,
   edit,
   fancyOn,
   getState,
@@ -73,6 +74,7 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
         viewer.controls.target.set(2, 0, 0);
         viewer.camera.position.set(-9, -12, 10);
         viewer.controls.update();
+        watchFrameDrops(viewer);
         view.pointAt = (x, y) => {
           const hit = viewer.pick(x, y);
           return hit ? [hit.point.x, hit.point.y, hit.point.z] : null;
@@ -436,6 +438,36 @@ function Lighting() {
     };
   }, [mode, softShadows, skyOn]);
   return null;
+}
+
+/** when most frames of a run of drawing miss the display's refresh, the costliest fancy feature still on goes off */
+function watchFrameDrops(viewer: { onFrame(listener: () => void): () => void }) {
+  let last = 0;
+  let refresh = Infinity;
+  let frames = 0;
+  let dropped = 0;
+  viewer.onFrame(() => {
+    const now = performance.now();
+    const gap = now - last;
+    last = now;
+    refresh = Math.min(refresh, gap);
+    if (gap > 4 * refresh) {
+      if (frames >= 2 && dropped * 2 > frames) {
+        const eased = easeRendering();
+        if (eased) {
+          toast({
+            title: "Rendering eased",
+            message: `${eased} off: frames were dropping (Fancy rendering turns it back on)`,
+          });
+        }
+      }
+      frames = 0;
+      dropped = 0;
+      return;
+    }
+    frames++;
+    if (gap > 2 * refresh) dropped++;
+  });
 }
 
 /** one number that changes when anything in the world moves, turns, scales, shows, hides, is added or finishes loading */

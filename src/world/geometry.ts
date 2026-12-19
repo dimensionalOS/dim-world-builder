@@ -1062,6 +1062,18 @@ export function hillShapes(p: HillParams): Shape[] {
 
 function meshShapes(asset: MeshAsset | undefined, scale: Vec3): Shape[] {
   if (!asset) return [];
+  // a library model: one look, its own collision (its USD's)
+  if (asset.display && !asset.visuals.length) {
+    return [{
+      type: "mesh",
+      pos: [0, 0, 0],
+      quat: IDENTITY,
+      size: [],
+      meshFile: { asset: asset.id, file: asset.display, scale },
+      rgba: [1, 1, 1, 1],
+      role: "visual",
+    }];
+  }
   const shapes: Shape[] = asset.visuals.map((v) => ({
     type: "mesh" as const,
     pos: [0, 0, 0] as Vec3,

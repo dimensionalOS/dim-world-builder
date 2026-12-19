@@ -151,6 +151,17 @@ def test_the_clip_check_finds_boxes_pushed_into_each_other_not_ones_apart(tmp_pa
     assert clips(2.0) == []
 
 
+def test_the_gap_check_finds_pieces_that_almost_meet_within_reach(tmp_path, cache):
+    scene = tmp_path / "scene.usda"
+    # two 1 m boxes, 3 cm apart; a third far away
+    usd_world.write_scene(world([box_body("a", [0, 0, 0.5]), box_body("b", [1.03, 0, 0.5]), box_body("c", [5, 0, 0.5])]), scene, cache)
+    owners = {f"Geometry/{n}": {"key": n, "name": n, "kind": "box"} for n in ("a", "b", "c")}
+    found = usd_world.clips(str(scene), owners, reach=0.1)
+    assert found["clips"] == []
+    assert [(g["a"]["key"], g["b"]["key"]) for g in found["gaps"]] == [("a", "b")]
+    assert found["gaps"][0]["gap_m"] == pytest.approx(0.03, abs=0.002)
+
+
 def someone_elses_scene(path: Path) -> None:
     """A Y-up scene in centimeters: a table and a chair under a Scope, and a material scope."""
     stage = Usd.Stage.CreateNew(str(path))

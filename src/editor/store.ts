@@ -283,6 +283,18 @@ export const setFancy = (change: Partial<Fancy>) => {
   set({ fancy });
 };
 
+/** the costly features, most costly first: what a slow device gives up first */
+const COSTLIEST_FIRST = ["grass", "shadows", "occlusion", "detail", "sky"] as const;
+
+/** frames are being dropped while drawing: turn off the costliest feature still on (never what the viewer chose) */
+export function easeRendering(): string | null {
+  if (state.fancy.chosen || !state.fancy.on) return null;
+  const feature = COSTLIEST_FIRST.find((f) => state.fancy[f]);
+  if (!feature) return null;
+  set({ fancy: { ...state.fancy, [feature]: false } });
+  return feature;
+}
+
 /** whether a fancy feature is drawn: the switch on, and that feature on */
 export const fancyOn = (f: Fancy, feature: Exclude<keyof Fancy, "on" | "chosen">) =>
   f.on && f[feature];

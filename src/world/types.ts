@@ -380,6 +380,10 @@ export interface MeshAsset {
   base: string;
   visuals: { file: string; rgba: [number, number, number, number] }[];
   hulls: string[];
+  /** the GLB the editor draws it with, when not visual.glb (a library model's model.glb) */
+  display?: string;
+  /** a USD model it is (the model library): the export references this file instead of making one */
+  usd?: string;
   /** its detail levels, finest first (cooker/levels.py): each a GLB, its triangles, how far (m) it strays from the finest */
   levels?: AssetLevel[];
   license?: string;

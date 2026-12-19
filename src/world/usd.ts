@@ -32,7 +32,7 @@ export interface UsdDescription {
   spawns: { name: string; pos: Vec3; quat: Quat; volume: SpawnVolume; data: Item }[];
   views: Project["views"];
   /** mesh assets used, with the folder holding their files */
-  assets: Record<string, Pick<MeshAsset, "id" | "visuals" | "hulls"> & { dir: string }>;
+  assets: Record<string, Pick<MeshAsset, "id" | "visuals" | "hulls" | "usd"> & { dir: string }>;
   imports: {
     id: string;
     name: string;
@@ -73,7 +73,13 @@ export function usdDescription(
         const asset = assets[shape.meshFile.asset];
         const dir = machine.assetDirs[shape.meshFile.asset];
         if (!asset || !dir) continue;
-        usedAssets[asset.id] = { id: asset.id, visuals: asset.visuals, hulls: asset.hulls, dir };
+        usedAssets[asset.id] = {
+          id: asset.id,
+          visuals: asset.visuals,
+          hulls: asset.hulls,
+          dir,
+          ...(asset.usd ? { usd: asset.usd } : {}),
+        };
         // an asset's look is one prim in the USD (its visual files, at each detail level: the "lod" variant set)
         if (shape.role === "visual") {
           if (looks.has(asset.id)) continue;

@@ -13,6 +13,9 @@
 //   GET|POST /api/views, POST /api/views/remove   public: a saved world's remembered camera views
 //   GET  /api/views/image?name=&view=&width=&height=   public: a PNG of the world from one view (MuJoCo)
 //   POST /api/check, GET /api/project/clips?name=   public: items whose collision shapes interpenetrate, classified
+//   POST /api/gaps                   public: structure that almost meets (body: { name } | { project }, maxGap?)
+//   POST /api/convert                public: cook a mesh file on this machine into an asset (body: { path, name?, height? })
+//   POST /api/bake                   public: make an imported asset's detail levels again (body: { asset })
 //   GET  /api/selection              public: the items selected in the most recently active page
 //   POST /api/images?name=           public: store a JPEG/PNG (raw body) for image items; returns { id, src }
 //   PATCH|DELETE /api/project/items  public: change / remove items of a saved world by id (or key)
@@ -43,7 +46,7 @@ import { clutterYard } from "../src/world/examples_clutter.ts";
 import { playground } from "../src/world/examples_playground.ts";
 import { keyedProject, packageName, slug } from "../src/world/keys.ts";
 import { mergeEdits } from "../src/world/merge.ts";
-import { classifyClips, type Clip, type RawClip } from "../src/world/clips.ts";
+import { classifyClips, type Clip, isStructure, type RawClip } from "../src/world/clips.ts";
 import { buildWorld } from "../src/world/geometry.ts";
 import { withSpawnItems } from "../src/world/spawns.ts";
 
@@ -523,11 +526,11 @@ interface UsdImportJob {
 }
 const usdJobs = new Map<string, UsdImportJob>();
 
-function startUsdImport(source: string, name: string, cleanup?: string): UsdImportJob {
+function startUsdImport(source: string, name: string, upload?: string): UsdImportJob {
   const id = newImportId(name);
   const job: UsdImportJob = { id, state: "running", stage: "copying and reading the file" };
   usdJobs.set(id, job);
-  store.prepareImport(id, source).then((meta) => {
+  store.prepareImport(id, source, [], Boolean(upload)).then((meta) => {
     job.result = { import: { ...meta, id } };
     job.state = "done";
     job.stage = `${meta.prims.length} prims`;
@@ -536,7 +539,7 @@ function startUsdImport(source: string, name: string, cleanup?: string): UsdImpo
     job.stage = (error as Error).message ?? String(error);
   }).finally(() => {
     changed(job);
-    if (cleanup) Deno.remove(cleanup, { recursive: true }).catch(() => {});
+    if (upload) Deno.remove(upload, { recursive: true }).catch(() => {});
   });
   return job;
 }
@@ -928,6 +931,86 @@ async function api(request: Request, url: URL): Promise<Response | null> {
       added,
       items: next.items.length,
       ...clipSummary(await clipCheck(next)),
+    });
+  }
+  if (route === "POST /api/gaps") {
+    // structure (walls, floors, rooms...) that almost meets: openings narrower than the narrowest robot spawn volume
+    const body = await request.json() as { name?: string; project?: Project; maxGap?: number };
+    const project = body.project ?? await store.load(safeName(body.name ?? ""));
+    if (!project) return json({ error: "give a saved world's { name } or a { project }" }, 400);
+    const widths = project.items.flatMap((i) =>
+      i.kind === "spawn" ? [Math.min(i.params.volume.size[0], i.params.volume.size[1])] : []
+    );
+    const reach = body.maxGap ?? (widths.length ? Math.min(...widths) : NaN);
+    if (!(reach > 0)) {
+      return json({
+        error: "this world has no spawn points to size a gap by: give maxGap (meters)",
+      }, 400);
+    }
+    const { list } = await assets();
+    const owners = clipOwners(project, Object.fromEntries(list.map((a) => [a.id, a])));
+    const raw = await store.scratch(
+      project,
+      (scene) =>
+        store.checker.request<{ gaps: (RawClip & { gap_m: number })[] }>("clips", {
+          scene,
+          owners,
+          reach,
+        }),
+    );
+    const items = keyedProject(project).items;
+    const byKey = new Map(items.map((i) => [i.key, i]));
+    const gaps = raw.gaps.filter((g) =>
+      isStructure(byKey.get(g.a.key), g.a.kind) && isStructure(byKey.get(g.b.key), g.b.kind)
+    );
+    return json({
+      maxGap_m: reach,
+      gaps,
+      warnings: gaps.map((g) =>
+        `GAP: ${g.a.name} (${g.a.key}) and ${g.b.name} (${g.b.key}) are ${
+          Math.round(g.gap_m * 1000)
+        } mm apart at [${g.at}]`
+      ),
+    });
+  }
+  if (route === "POST /api/convert") {
+    // a mesh file on this machine cooked into an asset (Z up, on the floor, convex hulls, detail levels): waits for it
+    const body = await request.json() as { path?: string; name?: string; height?: number };
+    if (!body.path) return json({ error: "give { path } (a .glb, .gltf or .obj)" }, 400);
+    const source = body.path.replace(/^~(?=$|\/)/, home);
+    const name = body.name || source.split("/").pop()!.replace(/\.[^.]+$/, "");
+    const id = `${packageName(name).slice(0, 24)}_${crypto.randomUUID().slice(0, 6)}`;
+    await Deno.mkdir(`${dataDir}/uploads`, { recursive: true });
+    const input = `${dataDir}/uploads/${id}.${source.split(".").pop()}`;
+    await Deno.copyFile(source, input);
+    const job: CookJob = { id, name, state: "running", stage: "starting", progress: 0, log: [] };
+    jobs.set(id, job);
+    await cook(job, input, body.height ?? null).catch((error) => {
+      job.state = "failed";
+      job.stage = String(error);
+    });
+    return job.state === "done"
+      ? json({ asset: job.asset })
+      : json({ error: job.stage, log: job.log.slice(-12) }, 422);
+  }
+  if (route === "POST /api/bake") {
+    // an imported asset's detail levels made again (after its visual.glb changed): cooker/levels.py
+    const body = await request.json() as { asset?: string };
+    const folder = `${importsDir}/${(body.asset ?? "").replace(/[^A-Za-z0-9_.-]/g, "")}`;
+    if (!body.asset || !await Deno.stat(`${folder}/visual.glb`).then(() => true, () => false)) {
+      return json({
+        error: `no imported asset ${body.asset} (the library's own assets are baked in the repo)`,
+      }, 404);
+    }
+    const output = await new Deno.Command(uvBinary(), {
+      args: ["run", "--frozen", "--project", cookerDir, "python", `${cookerDir}/levels.py`, folder],
+      env: { UV_PROJECT_ENVIRONMENT: `${dataDir}/cooker-venv` },
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    if (!output.success) return json({ error: "baking failed" }, 500);
+    return json({
+      levels: (await readJson<MeshAsset | null>(`${folder}/meta.json`, null))?.levels ?? [],
     });
   }
   if (route === "GET /api/project/clips") {
