@@ -57,7 +57,7 @@ export function usdDescription(
   assets: Record<string, MeshAsset>,
   machine: UsdMachine,
 ): UsdDescription {
-  const project = withSpawnItems(withAnnotations(keyedProject(unkeyed)));
+  const project = keyedProject(withSpawnItems(withAnnotations(unkeyed)));
   const built = buildWorld(project, assets);
   const items = new Map(project.items.map((item) => [item.id, item]));
   const movers = new Map(built.movers.map((m) => [m.body, m]));

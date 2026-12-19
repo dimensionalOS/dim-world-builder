@@ -23,7 +23,10 @@ export interface UsdPaths {
   uv: string;
 }
 
-type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void };
+type Pending = {
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+};
 
 /** one long-lived Python process; requests are JSON lines, answered in order */
 export class UsdWorker {
@@ -51,7 +54,10 @@ export class UsdWorker {
       stdin: "piped",
       stdout: "piped",
       stderr: "inherit",
-      env: { UV_PROJECT_ENVIRONMENT: `${this.#paths.dataDir}/cooker-venv`, PYTHONUNBUFFERED: "1" },
+      env: {
+        UV_PROJECT_ENVIRONMENT: `${this.#paths.dataDir}/cooker-venv`,
+        PYTHONUNBUFFERED: "1",
+      },
     }).spawn();
     this.#child = child;
     this.#writer = child.stdin.getWriter();
@@ -76,7 +82,9 @@ export class UsdWorker {
           const waiting = this.#pending.get(reply.id);
           this.#pending.delete(reply.id);
           if (reply.ok) waiting?.resolve(reply.result);
-          else waiting?.reject(new Error(reply.error ?? "the USD worker failed"));
+          else {waiting?.reject(
+              new Error(reply.error ?? "the USD worker failed"),
+            );}
         }
       }
     })().catch(() => {}).finally(() => {
@@ -90,12 +98,25 @@ export class UsdWorker {
     });
   }
 
+  /** stop the process (it starts again on the next request) */
+  async close() {
+    const child = this.#child;
+    if (!child) return;
+    await this.#writer?.close().catch(() => {});
+    await child.status;
+  }
+
   request<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
     if (!this.#child) this.#start();
     const id = this.#next++;
     return new Promise<T>((resolve, reject) => {
-      this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
-      this.#writer!.write(new TextEncoder().encode(JSON.stringify({ id, cmd, args }) + "\n"))
+      this.#pending.set(id, {
+        resolve: resolve as (value: unknown) => void,
+        reject,
+      });
+      this.#writer!.write(
+        new TextEncoder().encode(JSON.stringify({ id, cmd, args }) + "\n"),
+      )
         .catch((error) => {
           this.#pending.delete(id);
           reject(error);
@@ -125,6 +146,10 @@ export class WorldStore {
     this.checker = new UsdWorker(paths);
   }
 
+  async close() {
+    await Promise.all([this.worker.close(), this.checker.close()]);
+  }
+
   get importsDir() {
     return `${this.#paths.dataDir}/usd_imports`;
   }
@@ -139,10 +164,15 @@ export class WorldStore {
 
   async description(project: Project) {
     const { list, dirs } = await this.#machine.assets();
-    return usdDescription(project, Object.fromEntries(list.map((a) => [a.id, a])), {
-      assetDirs: dirs,
-      texture: (path) => `${this.#paths.root}/assets/${path.replace(/^\/+/, "")}`,
-    });
+    return usdDescription(
+      project,
+      Object.fromEntries(list.map((a) => [a.id, a])),
+      {
+        assetDirs: dirs,
+        texture: (path) =>
+          `${this.#paths.root}/assets/${path.replace(/^\/+/, "")}`,
+      },
+    );
   }
 
   /** the saved world's names */
@@ -151,7 +181,9 @@ export class WorldStore {
     try {
       for await (const entry of Deno.readDir(this.#paths.projectsDir)) {
         if (!entry.isDirectory || entry.name.startsWith(".")) continue;
-        if (await exists(`${this.#paths.projectsDir}/${entry.name}/scene.usda`)) {
+        if (
+          await exists(`${this.#paths.projectsDir}/${entry.name}/scene.usda`)
+        ) {
           names.push(entry.name);
         }
       }
@@ -172,7 +204,9 @@ export class WorldStore {
     if (!stat) return null;
     const mtime = stat.mtime?.getTime() ?? 0;
     const cached = this.#cache.get(name);
-    if (cached && cached.mtime === mtime) return structuredClone(cached.project);
+    if (cached && cached.mtime === mtime) {
+      return structuredClone(cached.project);
+    }
     const { project } = await this.read(file, name);
     this.#cache.set(name, { mtime, project });
     return structuredClone(project);
@@ -180,7 +214,7 @@ export class WorldStore {
 
   /** save a world (its name is its file's folder); returns the file */
   async save(unkeyed: Project): Promise<string> {
-    const project = withSpawnItems(keyedProject(unkeyed));
+    const project = keyedProject(withSpawnItems(unkeyed));
     const name = packageName(project.name);
     const file = this.file(name);
     await this.worker.request("write", {
@@ -189,16 +223,24 @@ export class WorldStore {
       cacheDir: this.assetsCache,
     });
     const stat = await Deno.stat(file);
-    this.#cache.set(name, { mtime: stat.mtime?.getTime() ?? 0, project: structuredClone(project) });
+    this.#cache.set(name, {
+      mtime: stat.mtime?.getTime() ?? 0,
+      project: structuredClone(project),
+    });
     return file;
   }
 
   /** a USD file as a project: its own items back as they were, imports kept, anything else imported fresh */
-  async read(path: string, name: string): Promise<{ project: Project; ours: boolean }> {
+  async read(
+    path: string,
+    name: string,
+  ): Promise<{ project: Project; ours: boolean }> {
     const inspected = await this.worker.request<Inspected>("inspect", { path });
     // imports of files outside this app's data (an export moved here, someone else's World Builder): copy them in
     for (const imported of inspected.imports) {
-      if (imported.file && imported.file.startsWith(`${this.importsDir}/`)) continue;
+      if (imported.file && imported.file.startsWith(`${this.importsDir}/`)) {
+        continue;
+      }
       const id = newImportId(imported.name);
       const meta = await this.prepareImport(id, imported.file);
       const nodes = new Map(meta.prims.map((p) => [p.prim, p.node]));
@@ -220,8 +262,16 @@ export class WorldStore {
       // prims World Builder didn't write: the file itself becomes an import, minus what was taken as World Builder's
       const id = newImportId(inspected.root);
       const meta = await this.prepareImport(id, path, inspected.taken);
-      const ground = [...project.floors].sort((a, b) => a.elevation - b.elevation)[0];
-      const { record, items } = importItems(id, meta, ground.id, ground.elevation, newItemId);
+      const ground = [...project.floors].sort((a, b) =>
+        a.elevation - b.elevation
+      )[0];
+      const { record, items } = importItems(
+        id,
+        meta,
+        ground.id,
+        ground.elevation,
+        newItemId,
+      );
       project.usdImports = [...(project.usdImports ?? []), record];
       project.items.push(...items);
     }
@@ -229,7 +279,11 @@ export class WorldStore {
   }
 
   /** copy a USD file into this app's data as an import, with what the page draws it from */
-  async prepareImport(id: string, source: string, hidden: string[] = []): Promise<ImportMeta> {
+  async prepareImport(
+    id: string,
+    source: string,
+    hidden: string[] = [],
+  ): Promise<ImportMeta> {
     return await this.worker.request<ImportMeta>("prepare_import", {
       source,
       outDir: `${this.importsDir}/${id}`,
@@ -245,7 +299,9 @@ export class WorldStore {
     rootFile = "scene.usda",
     clean = false,
   ) {
-    return await this.worker.request<{ path: string; files: string[]; unresolved: string[] }>(
+    return await this.worker.request<
+      { path: string; files: string[]; unresolved: string[] }
+    >(
       "export",
       {
         desc: await this.description(project),
@@ -259,7 +315,10 @@ export class WorldStore {
   }
 
   /** the world written to a scratch file, for a check to read */
-  async scratch<T>(project: Project, use: (scene: string) => Promise<T>): Promise<T> {
+  async scratch<T>(
+    project: Project,
+    use: (scene: string) => Promise<T>,
+  ): Promise<T> {
     const folder = await Deno.makeTempDir({ prefix: "dwb-scene-" });
     try {
       const scene = `${folder}/scene.usda`;
@@ -279,7 +338,10 @@ async function exists(path: string) {
   return await Deno.stat(path).then(() => true, () => false);
 }
 
-export const newItemId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+export const newItemId = () =>
+  crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 
 export const newImportId = (name: string) =>
-  `${packageName(name || "imported").slice(0, 24)}_${crypto.randomUUID().slice(0, 6)}`;
+  `${packageName(name || "imported").slice(0, 24)}_${
+    crypto.randomUUID().slice(0, 6)
+  }`;

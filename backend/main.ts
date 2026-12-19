@@ -341,7 +341,7 @@ const safeName = (name: string) => packageName(decodeURIComponent(name));
 
 /** save a world (as USD); `api` saves (agents) are also pushed to the open pages, which show them live */
 async function saveProject(unkeyed: Project, source: Source = "api", linked = true) {
-  const project = withSpawnItems(keyedProject(unkeyed));
+  const project = keyedProject(withSpawnItems(unkeyed));
   const name = packageName(project.name);
   const previous = await store.load(name);
   const before = previous ? JSON.stringify(previous, null, 2) : null;

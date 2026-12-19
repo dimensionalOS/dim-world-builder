@@ -36,7 +36,7 @@ def Xform "clutter_yard" (
         def Xform "step_stool_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"448d9f9ebe86","kind":"primitive","params":{"shape":"step_stool","color":[0.25,0.45,0.8]},"name":"Step stool","floor":"ground","position":[-1.17,3.04,0],"rotation":[0,0,0.9315292176930001,-0.3636664908735299],"scale":[0.5,0.45,0.5],"key":"step_stool_1"}'
+                    string item = '{"id":"dc723061f038","kind":"primitive","params":{"shape":"step_stool","color":[0.25,0.45,0.8]},"name":"Step stool","floor":"ground","position":[-1.17,3.04,0],"rotation":[0,0,0.9315292176930001,-0.3636664908735299],"scale":[0.5,0.45,0.5],"key":"step_stool_1"}'
                 }
             }
         )
@@ -121,7 +121,7 @@ def Xform "clutter_yard" (
         def Xform "pipe_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"74c176720115","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Pipe","floor":"ground","position":[0.69,-2.05,0],"rotation":[0,0,0.13364476340959522,0.9910293018943452],"scale":[1.6,0.2,0.2],"key":"pipe_1"}'
+                    string item = '{"id":"6cbc16c49b5c","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Pipe","floor":"ground","position":[0.69,-2.05,0],"rotation":[0,0,0.13364476340959522,0.9910293018943452],"scale":[1.6,0.2,0.2],"key":"pipe_1"}'
                 }
             }
         )
@@ -357,7 +357,7 @@ def Xform "clutter_yard" (
         def Xform "bowling_pin_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"e32f371d638f","kind":"primitive","params":{"shape":"bowling_pin","color":[0.92,0.92,0.9]},"name":"Bowling pin","floor":"ground","position":[1.27,1.12,0],"rotation":[0,0,0.8624332663922931,0.5061707824637056],"scale":[0.12,0.12,0.38],"key":"bowling_pin_1"}'
+                    string item = '{"id":"8bdbee8e282d","kind":"primitive","params":{"shape":"bowling_pin","color":[0.92,0.92,0.9]},"name":"Bowling pin","floor":"ground","position":[1.27,1.12,0],"rotation":[0,0,0.8624332663922931,0.5061707824637056],"scale":[0.12,0.12,0.38],"key":"bowling_pin_1"}'
                 }
             }
         )
@@ -426,7 +426,7 @@ def Xform "clutter_yard" (
         def Xform "step_stool_2" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"562940c891c8","kind":"primitive","params":{"shape":"step_stool","color":[0.25,0.45,0.8]},"name":"Step stool","floor":"ground","position":[2.64,-1.43,0],"rotation":[0,0,0.005439785041291932,0.9999852042598953],"scale":[0.5,0.45,0.5],"key":"step_stool_2"}'
+                    string item = '{"id":"8a9511763eb2","kind":"primitive","params":{"shape":"step_stool","color":[0.25,0.45,0.8]},"name":"Step stool","floor":"ground","position":[2.64,-1.43,0],"rotation":[0,0,0.005439785041291932,0.9999852042598953],"scale":[0.5,0.45,0.5],"key":"step_stool_2"}'
                 }
             }
         )
@@ -511,7 +511,7 @@ def Xform "clutter_yard" (
         def Xform "pipe_2" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"40431a0def49","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Pipe","floor":"ground","position":[2.24,0.59,0],"rotation":[0,0,0.6533730863214863,-0.7570360692006264],"scale":[1.6,0.2,0.2],"key":"pipe_2"}'
+                    string item = '{"id":"bad0475c8717","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Pipe","floor":"ground","position":[2.24,0.59,0],"rotation":[0,0,0.6533730863214863,-0.7570360692006264],"scale":[1.6,0.2,0.2],"key":"pipe_2"}'
                 }
             }
         )
@@ -747,7 +747,7 @@ def Xform "clutter_yard" (
         def Xform "bucket_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"9c95e1e687e3","kind":"primitive","params":{"shape":"bucket","color":[0.12,0.12,0.13]},"name":"Bucket","floor":"ground","position":[-3.11,2.41,0],"rotation":[0,0,0.8502216976136894,-0.5264247951102762],"scale":[0.32,0.32,0.38],"key":"bucket_1"}'
+                    string item = '{"id":"e56bc3ba6d03","kind":"primitive","params":{"shape":"bucket","color":[0.12,0.12,0.13]},"name":"Bucket","floor":"ground","position":[-3.11,2.41,0],"rotation":[0,0,0.8502216976136894,-0.5264247951102762],"scale":[0.32,0.32,0.38],"key":"bucket_1"}'
                 }
             }
         )
@@ -789,7 +789,7 @@ def Xform "clutter_yard" (
         def Xform "bucket_2" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"1cda10e154db","kind":"primitive","params":{"shape":"bucket","color":[0.12,0.12,0.13]},"name":"Bucket","floor":"ground","position":[-0.47,0.53,0],"rotation":[0,0,0.022135657834041263,-0.9997549763078223],"scale":[0.32,0.32,0.38],"key":"bucket_2"}'
+                    string item = '{"id":"704e6ebbd83f","kind":"primitive","params":{"shape":"bucket","color":[0.12,0.12,0.13]},"name":"Bucket","floor":"ground","position":[-0.47,0.53,0],"rotation":[0,0,0.022135657834041263,-0.9997549763078223],"scale":[0.32,0.32,0.38],"key":"bucket_2"}'
                 }
             }
         )
@@ -831,7 +831,7 @@ def Xform "clutter_yard" (
         def Xform "pipe_3" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"be1ff7e3aad6","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Pipe","floor":"ground","position":[3.42,1.88,0],"rotation":[0,0,0.22755128467847469,-0.973766097603103],"scale":[1.6,0.2,0.2],"key":"pipe_3"}'
+                    string item = '{"id":"03f4038f219f","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Pipe","floor":"ground","position":[3.42,1.88,0],"rotation":[0,0,0.22755128467847469,-0.973766097603103],"scale":[1.6,0.2,0.2],"key":"pipe_3"}'
                 }
             }
         )
@@ -1067,7 +1067,7 @@ def Xform "clutter_yard" (
         def Xform "pipe_4" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"47ade970311a","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Pipe","floor":"ground","position":[-1.95,1.43,0],"rotation":[0,0,0.26975601033970603,-0.9629287070627838],"scale":[1.6,0.2,0.2],"key":"pipe_4"}'
+                    string item = '{"id":"1bd06825054f","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Pipe","floor":"ground","position":[-1.95,1.43,0],"rotation":[0,0,0.26975601033970603,-0.9629287070627838],"scale":[1.6,0.2,0.2],"key":"pipe_4"}'
                 }
             }
         )
@@ -1303,7 +1303,7 @@ def Xform "clutter_yard" (
         def Xform "box_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"9c92db02b3ec","kind":"primitive","params":{"shape":"box","color":[0.6,0.45,0.3]},"name":"Box","floor":"ground","position":[-1.89,0.3,0],"rotation":[0,0,0.17230939105409698,0.9850428791451499],"scale":[0.4,0.3,0.3],"key":"box_1"}'
+                    string item = '{"id":"018b21151ab7","kind":"primitive","params":{"shape":"box","color":[0.6,0.45,0.3]},"name":"Box","floor":"ground","position":[-1.89,0.3,0],"rotation":[0,0,0.17230939105409698,0.9850428791451499],"scale":[0.4,0.3,0.3],"key":"box_1"}'
                 }
             }
         )
@@ -1328,7 +1328,7 @@ def Xform "clutter_yard" (
         def Xform "bowling_pin_2" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"00bda8bddc0d","kind":"primitive","params":{"shape":"bowling_pin","color":[0.92,0.92,0.9]},"name":"Bowling pin","floor":"ground","position":[1.44,-0.38,0],"rotation":[0,0,0.5490108886436995,-0.8358151973676091],"scale":[0.12,0.12,0.38],"key":"bowling_pin_2"}'
+                    string item = '{"id":"275cb04dd158","kind":"primitive","params":{"shape":"bowling_pin","color":[0.92,0.92,0.9]},"name":"Bowling pin","floor":"ground","position":[1.44,-0.38,0],"rotation":[0,0,0.5490108886436995,-0.8358151973676091],"scale":[0.12,0.12,0.38],"key":"bowling_pin_2"}'
                 }
             }
         )
@@ -1397,7 +1397,7 @@ def Xform "clutter_yard" (
         def Xform "cone_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"068349ad9ad6","kind":"primitive","params":{"shape":"cone","color":[0.95,0.45,0.1]},"name":"Cone","floor":"ground","position":[0.98,-0.67,0],"rotation":[0,0,0.7712282852197628,0.6365586635000613],"scale":[0.3,0.3,0.45],"key":"cone_1"}'
+                    string item = '{"id":"36e07230b576","kind":"primitive","params":{"shape":"cone","color":[0.95,0.45,0.1]},"name":"Cone","floor":"ground","position":[0.98,-0.67,0],"rotation":[0,0,0.7712282852197628,0.6365586635000613],"scale":[0.3,0.3,0.45],"key":"cone_1"}'
                 }
             }
         )
@@ -1425,7 +1425,7 @@ def Xform "clutter_yard" (
         def Xform "bowling_pin_3" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"e04c92408ff4","kind":"primitive","params":{"shape":"bowling_pin","color":[0.92,0.92,0.9]},"name":"Bowling pin","floor":"ground","position":[-1.84,-3.26,0],"rotation":[0,0,0.9997130864767259,-0.02395296906812287],"scale":[0.12,0.12,0.38],"key":"bowling_pin_3"}'
+                    string item = '{"id":"24f61a05cb6c","kind":"primitive","params":{"shape":"bowling_pin","color":[0.92,0.92,0.9]},"name":"Bowling pin","floor":"ground","position":[-1.84,-3.26,0],"rotation":[0,0,0.9997130864767259,-0.02395296906812287],"scale":[0.12,0.12,0.38],"key":"bowling_pin_3"}'
                 }
             }
         )
@@ -1494,7 +1494,7 @@ def Xform "clutter_yard" (
         def Xform "step_stool_3" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"161c5d91c323","kind":"primitive","params":{"shape":"step_stool","color":[0.25,0.45,0.8]},"name":"Step stool","floor":"ground","position":[-0.8,-2.1,0],"rotation":[0,0,0.3321535179634303,0.9432253391976475],"scale":[0.5,0.45,0.5],"key":"step_stool_3"}'
+                    string item = '{"id":"82eaa1e778cd","kind":"primitive","params":{"shape":"step_stool","color":[0.25,0.45,0.8]},"name":"Step stool","floor":"ground","position":[-0.8,-2.1,0],"rotation":[0,0,0.3321535179634303,0.9432253391976475],"scale":[0.5,0.45,0.5],"key":"step_stool_3"}'
                 }
             }
         )
@@ -1579,7 +1579,7 @@ def Xform "clutter_yard" (
         def Xform "pipe_5" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"1c7974696d13","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Pipe","floor":"ground","position":[2.69,-2.79,0],"rotation":[0,0,0.3495838423441729,-0.9369050843985662],"scale":[1.6,0.2,0.2],"key":"pipe_5"}'
+                    string item = '{"id":"035d6f5ffd06","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Pipe","floor":"ground","position":[2.69,-2.79,0],"rotation":[0,0,0.3495838423441729,-0.9369050843985662],"scale":[1.6,0.2,0.2],"key":"pipe_5"}'
                 }
             }
         )
@@ -1815,7 +1815,7 @@ def Xform "clutter_yard" (
         def Xform "bucket_3" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"70debf04b8d0","kind":"primitive","params":{"shape":"bucket","color":[0.12,0.12,0.13]},"name":"Bucket","floor":"ground","position":[2.72,-0.66,0],"rotation":[0,0,0.9765652567949242,0.21522151198489337],"scale":[0.32,0.32,0.38],"key":"bucket_3"}'
+                    string item = '{"id":"ba980329a327","kind":"primitive","params":{"shape":"bucket","color":[0.12,0.12,0.13]},"name":"Bucket","floor":"ground","position":[2.72,-0.66,0],"rotation":[0,0,0.9765652567949242,0.21522151198489337],"scale":[0.32,0.32,0.38],"key":"bucket_3"}'
                 }
             }
         )
@@ -1857,7 +1857,7 @@ def Xform "clutter_yard" (
         def Xform "box_2" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"f362350734f1","kind":"primitive","params":{"shape":"box","color":[0.6,0.45,0.3]},"name":"Box","floor":"ground","position":[-3.9,-0.19,0],"rotation":[0,0,0.8961440235648901,0.44376332546632297],"scale":[0.4,0.3,0.3],"key":"box_2"}'
+                    string item = '{"id":"8fb62a153aaf","kind":"primitive","params":{"shape":"box","color":[0.6,0.45,0.3]},"name":"Box","floor":"ground","position":[-3.9,-0.19,0],"rotation":[0,0,0.8961440235648901,0.44376332546632297],"scale":[0.4,0.3,0.3],"key":"box_2"}'
                 }
             }
         )
@@ -1882,7 +1882,7 @@ def Xform "clutter_yard" (
         def Xform "step_stool_4" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"1cbbc791686a","kind":"primitive","params":{"shape":"step_stool","color":[0.25,0.45,0.8]},"name":"Step stool","floor":"ground","position":[3.78,-0.84,0],"rotation":[0,0,0.32802925287927315,-0.9446675654723549],"scale":[0.5,0.45,0.5],"key":"step_stool_4"}'
+                    string item = '{"id":"029ded68086c","kind":"primitive","params":{"shape":"step_stool","color":[0.25,0.45,0.8]},"name":"Step stool","floor":"ground","position":[3.78,-0.84,0],"rotation":[0,0,0.32802925287927315,-0.9446675654723549],"scale":[0.5,0.45,0.5],"key":"step_stool_4"}'
                 }
             }
         )
@@ -1967,7 +1967,7 @@ def Xform "clutter_yard" (
         def Xform "cone_2" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"b1192509f115","kind":"primitive","params":{"shape":"cone","color":[0.95,0.45,0.1]},"name":"Cone","floor":"ground","position":[-1.69,2.68,0],"rotation":[0,0,0.9991698525291983,0.040738259618938726],"scale":[0.3,0.3,0.45],"key":"cone_2"}'
+                    string item = '{"id":"6fdfab418841","kind":"primitive","params":{"shape":"cone","color":[0.95,0.45,0.1]},"name":"Cone","floor":"ground","position":[-1.69,2.68,0],"rotation":[0,0,0.9991698525291983,0.040738259618938726],"scale":[0.3,0.3,0.45],"key":"cone_2"}'
                 }
             }
         )
@@ -1995,7 +1995,7 @@ def Xform "clutter_yard" (
         def Xform "bowling_pin_4" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"67721a48fff4","kind":"primitive","params":{"shape":"bowling_pin","color":[0.92,0.92,0.9]},"name":"Bowling pin","floor":"ground","position":[-3.01,1.55,0],"rotation":[0,0,0.6952066989123786,-0.7188098815315168],"scale":[0.12,0.12,0.38],"key":"bowling_pin_4"}'
+                    string item = '{"id":"e47305478e94","kind":"primitive","params":{"shape":"bowling_pin","color":[0.92,0.92,0.9]},"name":"Bowling pin","floor":"ground","position":[-3.01,1.55,0],"rotation":[0,0,0.6952066989123786,-0.7188098815315168],"scale":[0.12,0.12,0.38],"key":"bowling_pin_4"}'
                 }
             }
         )
@@ -2064,7 +2064,7 @@ def Xform "clutter_yard" (
         def Xform "ladder_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"4dc031138581","kind":"primitive","params":{"shape":"ladder","color":[0.95,0.78,0.15]},"name":"Ladder","floor":"ground","position":[-2.5,-1.2,0],"rotation":[0,0,0.14943813247359922,0.9887710779360422],"scale":[2.4,0.45,0.06],"key":"ladder_1"}'
+                    string item = '{"id":"0235f2240880","kind":"primitive","params":{"shape":"ladder","color":[0.95,0.78,0.15]},"name":"Ladder","floor":"ground","position":[-2.5,-1.2,0],"rotation":[0,0,0.14943813247359922,0.9887710779360422],"scale":[2.4,0.45,0.06],"key":"ladder_1"}'
                 }
             }
         )
@@ -2213,7 +2213,7 @@ def Xform "clutter_yard" (
         def Xform "open_stairs_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"4b8fd1569b91","kind":"stairs","params":{"steps":5,"stepHeight":0.18,"stepDepth":0.3,"width":1.2,"style":"straight","railing":"none","railingStyle":"posts","spiralTurn":360,"spiralCore":0.1,"color":[0.62,0.62,0.6],"openRisers":true,"treadThickness":0.04},"name":"Open stairs","floor":"ground","position":[5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"open_stairs_1"}'
+                    string item = '{"id":"0f0b666742d3","kind":"stairs","params":{"steps":5,"stepHeight":0.18,"stepDepth":0.3,"width":1.2,"style":"straight","railing":"none","railingStyle":"posts","spiralTurn":360,"spiralCore":0.1,"color":[0.62,0.62,0.6],"openRisers":true,"treadThickness":0.04},"name":"Open stairs","floor":"ground","position":[5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"open_stairs_1"}'
                 }
             }
         )
@@ -2311,7 +2311,7 @@ def Xform "clutter_yard" (
         def Xform "pipe_6" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"be4bc44bf749","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Big pipe","floor":"ground","position":[1,3.5,0],"rotation":[0,0,0,1],"scale":[3,0.6,0.6],"key":"pipe_6"}'
+                    string item = '{"id":"a5f050e8a6e7","kind":"primitive","params":{"shape":"pipe","color":[0.55,0.57,0.6]},"name":"Big pipe","floor":"ground","position":[1,3.5,0],"rotation":[0,0,0,1],"scale":[3,0.6,0.6],"key":"pipe_6"}'
                 }
             }
         )
@@ -2703,7 +2703,7 @@ def Xform "clutter_yard" (
             prepend apiSchemas = ["DimosSpawnAPI"]
             customData = {
                 dictionary dim_world_builder = {
-                    string spawn = '{"id":"spawn_start","kind":"spawn","name":"start","floor":"ground","position":[-5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}}}'
+                    string spawn = '{"id":"spawn_start","kind":"spawn","name":"start","floor":"ground","position":[-5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}},"key":"start_1"}'
                 }
             }
         )

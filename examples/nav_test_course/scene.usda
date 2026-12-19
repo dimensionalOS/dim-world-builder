@@ -36,7 +36,7 @@ def Xform "nav_test_course" (
         def Xform "lab_room_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"25defd77dc2b","kind":"room","params":{"width":6,"depth":5,"height":2.8,"wallThickness":0.15,"floor":false,"ceiling":true,"doors":[{"wall":"south","offset":0,"width":1.6,"height":2.1}],"color":[0.82,0.8,0.76]},"name":"Lab room","floor":"ground","position":[5.5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"lab_room_1"}'
+                    string item = '{"id":"ebd43fa3d650","kind":"room","params":{"width":6,"depth":5,"height":2.8,"wallThickness":0.15,"floor":false,"ceiling":true,"doors":[{"wall":"south","offset":0,"width":1.6,"height":2.1}],"color":[0.82,0.8,0.76]},"name":"Lab room","floor":"ground","position":[5.5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"lab_room_1"}'
                 }
             }
         )
@@ -132,7 +132,7 @@ def Xform "nav_test_course" (
         def Xform "upper_room_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"386b9f3823c1","kind":"room","params":{"width":6,"depth":5,"height":2.8,"wallThickness":0.15,"floor":true,"ceiling":false,"doors":[{"wall":"east","offset":0,"width":1,"height":2.1}],"color":[0.82,0.8,0.76]},"name":"Upper room","floor":"upper","position":[5.5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"upper_room_1"}'
+                    string item = '{"id":"65be12d07565","kind":"room","params":{"width":6,"depth":5,"height":2.8,"wallThickness":0.15,"floor":true,"ceiling":false,"doors":[{"wall":"east","offset":0,"width":1,"height":2.1}],"color":[0.82,0.8,0.76]},"name":"Upper room","floor":"upper","position":[5.5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"upper_room_1"}'
                 }
             }
         )
@@ -228,7 +228,7 @@ def Xform "nav_test_course" (
         def Xform "box_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"c3d81b4bc57a","kind":"primitive","params":{"shape":"box","color":[0.6,0.45,0.3]},"name":"Crate","floor":"ground","position":[2.3,-6,0],"rotation":[0,0,0,1],"scale":[0.6,0.8,0.6],"key":"box_1"}'
+                    string item = '{"id":"4c047fa1e016","kind":"primitive","params":{"shape":"box","color":[0.6,0.45,0.3]},"name":"Crate","floor":"ground","position":[2.3,-6,0],"rotation":[0,0,0,1],"scale":[0.6,0.8,0.6],"key":"box_1"}'
                 }
             }
         )
@@ -253,7 +253,7 @@ def Xform "nav_test_course" (
             prepend apiSchemas = ["PhysicsRigidBodyAPI"]
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"b324a3d02070","kind":"primitive","params":{"shape":"box","color":[0.95,0.45,0.1]},"name":"Cart","floor":"ground","position":[1.4,-14,0],"rotation":[0,0,0,1],"scale":[0.6,0.6,0.5],"mover":{"waypoints":[[1.4,-14,0],[1.4,-10,0]],"speed":0.4,"mode":"pingpong","heading":"fixed"},"key":"box_2"}'
+                    string item = '{"id":"c3ab70271f75","kind":"primitive","params":{"shape":"box","color":[0.95,0.45,0.1]},"name":"Cart","floor":"ground","position":[1.4,-14,0],"rotation":[0,0,0,1],"scale":[0.6,0.6,0.5],"mover":{"waypoints":[[1.4,-14,0],[1.4,-10,0]],"speed":0.4,"mode":"pingpong","heading":"fixed"},"key":"box_2"}'
                     string mover = '{"waypoints":[[1.4,-14,0],[1.4,-10,0]],"speed":0.4,"mode":"pingpong","heading":"fixed"}'
                 }
             }
@@ -284,7 +284,7 @@ def Xform "nav_test_course" (
         def Xform "stairs_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"5d7af9036880","kind":"stairs","params":{"steps":6,"stepHeight":0.17,"stepDepth":0.3,"width":1.4,"style":"straight","railing":"none","railingStyle":"posts","spiralTurn":360,"spiralCore":0.1,"color":[0.62,0.62,0.6]},"name":"Stairs","floor":"ground","position":[1.5,6,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"stairs_1"}'
+                    string item = '{"id":"b3ec65ec59e4","kind":"stairs","params":{"steps":6,"stepHeight":0.17,"stepDepth":0.3,"width":1.4,"style":"straight","railing":"none","railingStyle":"posts","spiralTurn":360,"spiralCore":0.1,"color":[0.62,0.62,0.6]},"name":"Stairs","floor":"ground","position":[1.5,6,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"stairs_1"}'
                 }
             }
         )
@@ -368,7 +368,7 @@ def Xform "nav_test_course" (
         def Xform "hill_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"c998a69e59da","kind":"hill","params":{"sizeX":10,"sizeY":10,"amplitude":0.35,"roughness":0.45,"frequency":2,"octaves":4,"seed":7,"resolution":128,"edgeFade":true,"bumps":0.1,"bumpSize":0.6,"color":[0.38,0.52,0.3]},"name":"Hill","floor":"ground","position":[-10,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"hill_1"}'
+                    string item = '{"id":"943bb1208c3e","kind":"hill","params":{"sizeX":10,"sizeY":10,"amplitude":0.35,"roughness":0.45,"frequency":2,"octaves":4,"seed":7,"resolution":128,"edgeFade":true,"bumps":0.1,"bumpSize":0.6,"color":[0.38,0.52,0.3]},"name":"Hill","floor":"ground","position":[-10,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"hill_1"}'
                 }
             }
         )
@@ -391,7 +391,7 @@ def Xform "nav_test_course" (
         def Xform "cone_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"e8f28b107a9e","kind":"primitive","params":{"shape":"cone","color":[0.95,0.45,0.1]},"name":"Cone A","floor":"ground","position":[-2,2,0],"rotation":[0,0,0,1],"scale":[0.35,0.35,0.5],"key":"cone_1"}'
+                    string item = '{"id":"91432f6da66b","kind":"primitive","params":{"shape":"cone","color":[0.95,0.45,0.1]},"name":"Cone A","floor":"ground","position":[-2,2,0],"rotation":[0,0,0,1],"scale":[0.35,0.35,0.5],"key":"cone_1"}'
                 }
             }
         )
@@ -418,7 +418,7 @@ def Xform "nav_test_course" (
         def Xform "cone_2" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"de6859a12a43","kind":"primitive","params":{"shape":"cone","color":[0.95,0.45,0.1]},"name":"Cone B","floor":"ground","position":[-2,-2,0],"rotation":[0,0,0,1],"scale":[0.35,0.35,0.5],"key":"cone_2"}'
+                    string item = '{"id":"1d53b609375c","kind":"primitive","params":{"shape":"cone","color":[0.95,0.45,0.1]},"name":"Cone B","floor":"ground","position":[-2,-2,0],"rotation":[0,0,0,1],"scale":[0.35,0.35,0.5],"key":"cone_2"}'
                 }
             }
         )
@@ -445,7 +445,7 @@ def Xform "nav_test_course" (
         def Xform "beanbag_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"0b23b5b11f14","kind":"primitive","params":{"shape":"beanbag","color":[0.75,0.2,0.2]},"name":"Beanbag","floor":"ground","position":[3.6,1.6,0],"rotation":[0,0,0,1],"scale":[0.9,0.9,0.6],"key":"beanbag_1"}'
+                    string item = '{"id":"351a30bdc735","kind":"primitive","params":{"shape":"beanbag","color":[0.75,0.2,0.2]},"name":"Beanbag","floor":"ground","position":[3.6,1.6,0],"rotation":[0,0,0,1],"scale":[0.9,0.9,0.6],"key":"beanbag_1"}'
                 }
             }
         )
@@ -485,7 +485,7 @@ def Xform "nav_test_course" (
         def Xform "ramp_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"d79f8b51f4a7","kind":"primitive","params":{"shape":"ramp","color":[0.35,0.38,0.42]},"name":"Ramp","floor":"ground","position":[-4,-8,0],"rotation":[0,0,0.7071067811865475,0.7071067811865476],"scale":[2,1.2,0.25],"key":"ramp_1"}'
+                    string item = '{"id":"4caedc66191a","kind":"primitive","params":{"shape":"ramp","color":[0.35,0.38,0.42]},"name":"Ramp","floor":"ground","position":[-4,-8,0],"rotation":[0,0,0.7071067811865475,0.7071067811865476],"scale":[2,1.2,0.25],"key":"ramp_1"}'
                 }
             }
         )
@@ -513,7 +513,7 @@ def Xform "nav_test_course" (
         def Xform "cylinder_1" (
             customData = {
                 dictionary dim_world_builder = {
-                    string item = '{"id":"8c14ec1e349b","kind":"primitive","params":{"shape":"cylinder","color":[0.25,0.45,0.8]},"name":"Pillar","floor":"ground","position":[7.6,1.4,0],"rotation":[0,0,0,1],"scale":[0.4,0.4,2.8],"key":"cylinder_1"}'
+                    string item = '{"id":"f7ca95031204","kind":"primitive","params":{"shape":"cylinder","color":[0.25,0.45,0.8]},"name":"Pillar","floor":"ground","position":[7.6,1.4,0],"rotation":[0,0,0,1],"scale":[0.4,0.4,2.8],"key":"cylinder_1"}'
                 }
             }
         )
@@ -681,7 +681,7 @@ def Xform "nav_test_course" (
             prepend apiSchemas = ["DimosSpawnAPI"]
             customData = {
                 dictionary dim_world_builder = {
-                    string spawn = '{"id":"spawn_wall_lane","kind":"spawn","name":"wall_lane","floor":"ground","position":[0,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}}}'
+                    string spawn = '{"id":"spawn_wall_lane","kind":"spawn","name":"wall_lane","floor":"ground","position":[0,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}},"key":"wall_lane_1"}'
                 }
             }
         )
@@ -703,7 +703,7 @@ def Xform "nav_test_course" (
             prepend apiSchemas = ["DimosSpawnAPI"]
             customData = {
                 dictionary dim_world_builder = {
-                    string spawn = '{"id":"spawn_box_lane","kind":"spawn","name":"box_lane","floor":"ground","position":[0,-6,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}}}'
+                    string spawn = '{"id":"spawn_box_lane","kind":"spawn","name":"box_lane","floor":"ground","position":[0,-6,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}},"key":"box_lane_1"}'
                 }
             }
         )
@@ -725,7 +725,7 @@ def Xform "nav_test_course" (
             prepend apiSchemas = ["DimosSpawnAPI"]
             customData = {
                 dictionary dim_world_builder = {
-                    string spawn = '{"id":"spawn_mover_lane","kind":"spawn","name":"mover_lane","floor":"ground","position":[0,-12,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}}}'
+                    string spawn = '{"id":"spawn_mover_lane","kind":"spawn","name":"mover_lane","floor":"ground","position":[0,-12,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}},"key":"mover_lane_1"}'
                 }
             }
         )
@@ -747,7 +747,7 @@ def Xform "nav_test_course" (
             prepend apiSchemas = ["DimosSpawnAPI"]
             customData = {
                 dictionary dim_world_builder = {
-                    string spawn = '{"id":"spawn_stairs_lane","kind":"spawn","name":"stairs_lane","floor":"ground","position":[0,6,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}}}'
+                    string spawn = '{"id":"spawn_stairs_lane","kind":"spawn","name":"stairs_lane","floor":"ground","position":[0,6,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}},"key":"stairs_lane_1"}'
                 }
             }
         )
@@ -769,7 +769,7 @@ def Xform "nav_test_course" (
             prepend apiSchemas = ["DimosSpawnAPI"]
             customData = {
                 dictionary dim_world_builder = {
-                    string spawn = '{"id":"spawn_upstairs","kind":"spawn","name":"upstairs","floor":"upper","position":[5.5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}}}'
+                    string spawn = '{"id":"spawn_upstairs","kind":"spawn","name":"upstairs","floor":"upper","position":[5.5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}},"key":"upstairs_1"}'
                 }
             }
         )

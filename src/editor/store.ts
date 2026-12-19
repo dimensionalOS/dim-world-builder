@@ -168,7 +168,7 @@ export function redo() {
 
 export function loadProject(loaded: Project) {
   coalesceKey = null;
-  const project = withSpawnItems(withAnnotations(keyedProject(loaded)));
+  const project = keyedProject(withSpawnItems(withAnnotations(loaded)));
   set({
     project,
     selected: null,
@@ -183,7 +183,7 @@ export function loadProject(loaded: Project) {
 /** the open world changed elsewhere (an agent, through the API): take its version as one undoable step, keeping the view and what's still selected */
 export function refreshProject(loaded: Project) {
   coalesceKey = null;
-  const project = withSpawnItems(withAnnotations(keyedProject(loaded)));
+  const project = keyedProject(withSpawnItems(withAnnotations(loaded)));
   const ids = new Set(project.items.map((i) => i.id));
   const selection = state.selection.filter((id) => ids.has(id));
   set({
