@@ -15,6 +15,8 @@ export const layoutCss = `
 .dwb-edge::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: transparent; transition: background .15s; }
 .dwb-edge:hover::after, .dwb-edge:focus-visible::after, .dwb-edge[data-dragging]::after { background: var(--dimos-desktop--line--focus, var(--dimos-desktop--compat--accent, #6af)); }
 .dwb-edge:focus-visible { outline: none; }
+/* the scene buttons stay readable over a bright view (the Rust render's sky): the toolbar's solid panel behind them */
+:root .dr-scene-controls .dr-scene-btn.dr-btn { background: var(--dimos-desktop--primary--bg--panel); }
 `;
 
 function readWidth(key: string): number | null {

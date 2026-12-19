@@ -69,7 +69,7 @@ export function RustRender() {
       data-testid="rust-render"
     >
       <canvas ref={canvas} style={{ width: "100%", height: "100%", display: "block" }} />
-      <div style={{ position: "absolute", right: 12, bottom: 12 }}>
+      <div style={{ position: "absolute", left: 12, bottom: 12 }}>
         <Text small muted>{state}</Text>
       </div>
     </div>
