@@ -27,6 +27,7 @@ import {
   floorLevels,
   ghost,
   livelyMaterials,
+  loadsDone,
   pendingLoads,
   slabAO,
 } from "./three_world.ts";
@@ -321,6 +322,10 @@ function Lighting() {
     noticeRenderer(rendererName(renderer));
     const root = new THREE.Group();
     renderer.shadowMap.enabled = true;
+    // the sun and its shadow camera stay put: the shadow map is redrawn only when something in the world moves or loads
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    let shadowsOf = NaN;
     // variance shadow maps blur the map itself (a smooth, wide penumbra: a hazy, diffuse sun); PCF's 17 taps band when
     // spread that wide, and PCFSoft ignores the radius
     renderer.shadowMap.type = softShadows ? THREE.VSMShadowMap : THREE.PCFShadowMap;
@@ -391,6 +396,11 @@ function Lighting() {
     root.add(sky, fill, sun, sun.target, ground);
     // the sky stays centered on the camera
     const off = viewer.onFrame(({ camera }: { camera: THREE.Camera }) => {
+      const world = worldPose();
+      if (world !== shadowsOf) {
+        shadowsOf = world;
+        renderer.shadowMap.needsUpdate = true;
+      }
       sky.position.copy(camera.position);
       // the grid reaches a little past what the camera orbits, never far out where it can only alias
       gridFocus.value = Math.min(
@@ -422,6 +432,22 @@ function Lighting() {
     };
   }, [mode, softShadows, skyOn]);
   return null;
+}
+
+/** one number that changes when anything in the world moves, turns, scales, shows, hides, is added or finishes loading */
+function worldPose(): number {
+  const root = view.worldRoot;
+  if (!root) return 0;
+  let sum = loadsDone + root.children.length * 7919;
+  root.children.forEach((child, i) => {
+    const w = i + 1;
+    const { position: p, quaternion: q, scale: s } = child;
+    sum += w *
+      (p.x * 3 + p.y * 5 + p.z * 7 + q.x * 11 + q.y * 13 + q.z * 17 + q.w * 19 + s.x * 23 +
+        s.y * 29 + s.z * 31);
+    sum += child.visible ? w * 37 : 0;
+  });
+  return sum;
 }
 
 /** a 1 m checker for the viewer's ground, drawn once (two grays of the world's concrete) */

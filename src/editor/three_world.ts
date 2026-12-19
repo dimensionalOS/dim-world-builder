@@ -14,20 +14,26 @@ const textures = new Map<string, THREE.Texture>();
 
 /** models and images still loading (each one's onLoaded runs after it stops counting) */
 export let pendingLoads = 0;
+/** how many have finished, ever (what's drawn changed) */
+export let loadsDone = 0;
+const finished = () => {
+  pendingLoads--;
+  loadsDone++;
+};
 function tracked<T>(load: Promise<T>): Promise<T> {
   pendingLoads++;
-  return load.finally(() => pendingLoads--);
+  return load.finally(finished);
 }
 function loadImage(url: string, onLoaded: () => void): THREE.Texture {
   pendingLoads++;
   return textureLoader.load(
     url,
     () => {
-      pendingLoads--;
+      finished();
       onLoaded();
     },
     undefined,
-    () => pendingLoads--,
+    finished,
   );
 }
 

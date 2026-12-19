@@ -18,7 +18,8 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdUtils, V
 
 WB = "dim_world_builder"
 SPAWN_API = "DimosSpawnAPI"
-HIDDEN_GROUP = 3
+# sim2's collision group: its lidars cast on groups 0 and 3, its cameras skip guide prims
+COLLISION_GROUP = 1
 USD_SUFFIXES = {".usd", ".usda", ".usdc", ".usdz"}
 FORMAT = "dim-world-builder.usd.v1"
 
@@ -186,7 +187,7 @@ def _role(prim: Usd.Prim, role: str, convex: bool = False) -> None:
         UsdGeom.Imageable(prim).CreatePurposeAttr(UsdGeom.Tokens.guide)
         prim.AddAppliedSchema("MjcCollisionAPI")
         prim.CreateAttribute("mjc:group", Sdf.ValueTypeNames.Int, custom=False, variability=Sdf.VariabilityUniform).Set(
-            HIDDEN_GROUP
+            COLLISION_GROUP
         )
 
 

@@ -35,10 +35,10 @@ dimos-desktop install github.com/dimensionalOS/dim-world-builder --ref main
 
 What the export holds, for sim2: collision on shapes that collide (`PhysicsCollisionAPI`; meshes
 collide as convex hulls, so a hill is one convex prism per triangle, sampled at half the finest
-wavelength of its noise); collision-only shapes are guides in MuJoCo geom group 3; a moving item is
-a kinematic rigid body welded in place, its path in `customData`; remembered views are Camera prims;
-mesh data lives in layers of its own and every prim naming a file declares its sha256 in
-`assetInfo["version"]`, which sim2 requires.
+wavelength of its noise); collision-only shapes are guides in MuJoCo geom group 1 (sim2's collision
+group: its lidars and cameras skip them); a moving item is a kinematic rigid body welded in place,
+its path in `customData`; remembered views are Camera prims; mesh data lives in layers of its own
+and every prim naming a file declares its sha256 in `assetInfo["version"]`, which sim2 requires.
 
 ## Use an export in dimos (sim2)
 
