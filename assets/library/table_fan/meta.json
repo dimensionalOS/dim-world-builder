@@ -42,5 +42,25 @@
   ],
   "license": "CC0-1.0",
   "source": "https://poly.pizza/m/QdOxYDGjhN",
-  "frame": "z-up"
+  "frame": "z-up",
+  "levels": [
+    {
+      "name": "high",
+      "file": "visual.glb",
+      "triangles": 7298,
+      "error": 0.0
+    },
+    {
+      "name": "medium",
+      "file": "visual_medium.glb",
+      "triangles": 1826,
+      "error": 0.05677
+    },
+    {
+      "name": "low",
+      "file": "visual_low.glb",
+      "triangles": 458,
+      "error": 0.14244
+    }
+  ]
 }

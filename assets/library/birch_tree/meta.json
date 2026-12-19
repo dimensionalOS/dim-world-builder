@@ -74,5 +74,25 @@
   ],
   "license": "CC0-1.0",
   "source": "https://quaternius.com/packs/ultimatenature.html",
-  "frame": "z-up"
+  "frame": "z-up",
+  "levels": [
+    {
+      "name": "high",
+      "file": "visual.glb",
+      "triangles": 1704,
+      "error": 0.0
+    },
+    {
+      "name": "medium",
+      "file": "visual_medium.glb",
+      "triangles": 468,
+      "error": 0.86483
+    },
+    {
+      "name": "low",
+      "file": "visual_low.glb",
+      "triangles": 159,
+      "error": 1.35545
+    }
+  ]
 }

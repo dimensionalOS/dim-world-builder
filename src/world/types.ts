@@ -362,6 +362,13 @@ export interface CameraView {
   fov: number;
 }
 
+export interface AssetLevel {
+  name: string;
+  file: string;
+  triangles: number;
+  error: number;
+}
+
 /** A mesh the page and the exporter both know: a library asset or a cooked import. */
 export interface MeshAsset {
   id: string;
@@ -373,6 +380,8 @@ export interface MeshAsset {
   base: string;
   visuals: { file: string; rgba: [number, number, number, number] }[];
   hulls: string[];
+  /** its detail levels, finest first (cooker/levels.py): each a GLB, its triangles, how far (m) it strays from the finest */
+  levels?: AssetLevel[];
   license?: string;
   source?: string;
 }

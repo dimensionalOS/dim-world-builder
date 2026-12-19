@@ -56,5 +56,25 @@
   ],
   "license": "CC0-1.0",
   "source": "https://kenney.nl/assets/nature-kit",
-  "frame": "z-up"
+  "frame": "z-up",
+  "levels": [
+    {
+      "name": "high",
+      "file": "visual.glb",
+      "triangles": 360,
+      "error": 0.0
+    },
+    {
+      "name": "medium",
+      "file": "visual_medium.glb",
+      "triangles": 89,
+      "error": 1.01972
+    },
+    {
+      "name": "low",
+      "file": "visual_low.glb",
+      "triangles": 22,
+      "error": 1.53206
+    }
+  ]
 }

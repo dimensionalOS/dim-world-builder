@@ -1,5 +1,6 @@
 // World bodies -> three.js objects (Z up, like the viewer and MuJoCo). The same shapes the exporter writes.
 
+import { view } from "./palette.ts";
 import * as THREE from "three";
 import { grassOn } from "./nature.ts";
 import { type FloorAO, floorAO } from "./floor_ao.ts";
@@ -11,6 +12,14 @@ import type { FloorFinish, MeshAsset } from "../world/types.ts";
 const gltfLoader = new GLTFLoader();
 const textureLoader = new THREE.TextureLoader();
 const textures = new Map<string, THREE.Texture>();
+
+/** how far away an error of `meters` looks smaller than one pixel of the view (so a coarser level looks the same there) */
+function beyondAPixel(meters: number): number {
+  if (meters <= 0) return 0;
+  const fov = ((view.camera?.get().fov ?? 50) * Math.PI) / 180;
+  const pixels = (globalThis.innerHeight || 800) * Math.min(2, globalThis.devicePixelRatio || 1);
+  return (meters * pixels) / (2 * Math.tan(fov / 2));
+}
 
 /** models and images still loading (each one's onLoaded runs after it stops counting) */
 export let pendingLoads = 0;
@@ -655,22 +664,34 @@ export function bodyObject(
           onLoaded();
         }).catch(() => {});
       } else if (!loadedVisuals.has(asset.id)) {
-        // one visual.glb carries every visual material of the asset
+        // one visual.glb carries every visual material of the asset; its coarser levels take over farther away
         loadedVisuals.add(asset.id);
-        tracked(loadGlb(`${asset.base}/visual.glb`)).then((visual) => {
-          visual.traverse((child) => {
-            if (child instanceof THREE.Mesh) {
-              child.castShadow = true;
-              child.receiveShadow = true;
-              child.material = livelier(child.material);
-              if ((child.material as THREE.Material).userData.foliage) shadeCanopy(child.geometry);
-            }
-          });
-          holder.add(visual);
-          // it arrives after ghost() ran on the body
-          if (group.userData.ghosted) ghost(visual, true);
-          onLoaded();
-        }).catch(() => {});
+        const levels = asset.levels?.length
+          ? asset.levels
+          : [{ name: "high", file: "visual.glb", triangles: 0, error: 0 }];
+        const grown = Math.max(...shape.meshFile.scale.map(Math.abs));
+        tracked(Promise.all(levels.map((level) => loadGlb(`${asset.base}/${level.file}`)))).then(
+          (loaded) => {
+            const lod = new THREE.LOD();
+            loaded.forEach((visual, i) => {
+              visual.traverse((child) => {
+                if (child instanceof THREE.Mesh) {
+                  child.castShadow = true;
+                  child.receiveShadow = true;
+                  child.material = livelier(child.material);
+                  if ((child.material as THREE.Material).userData.foliage) {
+                    shadeCanopy(child.geometry);
+                  }
+                }
+              });
+              lod.addLevel(visual, beyondAPixel(levels[i].error * grown));
+            });
+            holder.add(lod);
+            // it arrives after ghost() ran on the body
+            if (group.userData.ghosted) ghost(lod, true);
+            onLoaded();
+          },
+        ).catch(() => {});
       }
       continue;
     }

@@ -22,6 +22,8 @@ SPAWN_API = "DimosSpawnAPI"
 COLLISION_GROUP = 1
 USD_SUFFIXES = {".usd", ".usda", ".usdc", ".usdz"}
 FORMAT = "dim-world-builder.usd.v1"
+# what cached layers (assets, hills, meshes) are kept by besides their content: this writer's own code, so a change to it remakes them
+WRITER = hashlib.sha256(Path(__file__).read_bytes() + (Path(__file__).parent / "levels.py").read_bytes()).hexdigest()
 
 
 # ---------------------------------------------------------------- small helpers
@@ -193,6 +195,9 @@ def _role(prim: Usd.Prim, role: str, convex: bool = False) -> None:
 
 def _mesh(stage: Usd.Stage, path: Sdf.Path, vertices: list[float], faces: list[float]) -> UsdGeom.Mesh:
     mesh = UsdGeom.Mesh.Define(stage, path)
+    # MuJoCo weighs every mesh; a flat one (a screen, a sign) has no volume, so each is weighed as a shell
+    mesh.GetPrim().AddAppliedSchema("MjcMeshCollisionAPI")
+    mesh.GetPrim().CreateAttribute("mjc:inertia", Sdf.ValueTypeNames.Token, custom=False, variability=Sdf.VariabilityUniform).Set("shell")
     points = np.asarray(vertices, dtype=np.float64).reshape(-1, 3)
     indices = np.asarray(faces, dtype=np.int64).reshape(-1)
     mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(points.astype(np.float32)))
@@ -222,20 +227,26 @@ def _read_obj(path: Path) -> tuple[np.ndarray, np.ndarray]:
 
 
 def asset_layer(asset: dict[str, Any], cache_dir: Path) -> Path:
-    """A mesh asset (MeshAsset + its folder ``dir``) as a USD layer of its own: /Asset/<file> per visual and hull."""
+    """A mesh asset (MeshAsset + its folder ``dir``) as a USD layer: /Asset/visual in a "lod" variant set (high,
+    medium, low: levels.py), textured, and /Asset/<hull> per collision hull."""
+    import levels
+
     folder = Path(asset["dir"])
+    level_files = [(name, folder / levels.level_file(name)) for name in levels.LEVELS]
+    level_files = [(name, path) for name, path in level_files if path.exists()]
     digest = hashlib.sha256()
-    digest.update(FORMAT.encode())
+    digest.update(WRITER.encode())
     digest.update(json.dumps({k: asset.get(k) for k in ("id", "visuals", "hulls")}, sort_keys=True).encode())
-    for file in [v["file"] for v in asset.get("visuals", [])] + list(asset.get("hulls", [])):
+    for file in [path for _, path in level_files] + [folder / v["file"] for v in asset.get("visuals", [])] + [folder / h for h in asset.get("hulls", [])]:
         try:
-            digest.update((folder / file).read_bytes())
+            digest.update(file.read_bytes())
         except OSError:
             pass
     # a name of its own: an export copies every layer into one folder by its file name
     out = cache_dir / "assets" / f"{_name(asset['id'])}-{digest.hexdigest()[:12]}.usdc"
     if out.exists():
         return out
+    textures = out.parent / f"{out.stem}_textures"
 
     def write(partial: Path) -> None:
         stage = Usd.Stage.CreateNew(str(partial))
@@ -243,11 +254,22 @@ def asset_layer(asset: dict[str, Any], cache_dir: Path) -> Path:
         UsdGeom.SetStageMetersPerUnit(stage, 1.0)
         root = UsdGeom.Xform.Define(stage, "/Asset")
         stage.SetDefaultPrim(root.GetPrim())
-        materials = Materials(stage, root.GetPath())
-        for visual in asset.get("visuals", []):
-            vertices, faces = _read_obj(folder / visual["file"])
-            mesh = _mesh(stage, root.GetPath().AppendChild(_name(Path(visual["file"]).stem)), vertices.ravel().tolist(), faces.ravel().tolist())
-            _color(mesh, visual.get("rgba", [0.7, 0.7, 0.7, 1]), materials)
+        visual = root.GetPath().AppendChild("visual")
+        if level_files:
+            variants = root.GetPrim().GetVariantSets().AddVariantSet("lod")
+            for name, path in level_files:
+                variants.AddVariant(name)
+                variants.SetVariantSelection(name)
+                with variants.GetVariantEditContext():
+                    _textured_parts(stage, visual, levels.parts(path), textures, name, Materials(stage, root.GetPath()))
+            variants.SetVariantSelection(level_files[0][0])
+        else:
+            materials = Materials(stage, root.GetPath())
+            UsdGeom.Xform.Define(stage, visual)
+            for item in asset.get("visuals", []):
+                vertices, faces = _read_obj(folder / item["file"])
+                mesh = _mesh(stage, visual.AppendChild(_name(Path(item["file"]).stem)), vertices.ravel().tolist(), faces.ravel().tolist())
+                _color(mesh, item.get("rgba", [0.7, 0.7, 0.7, 1]), materials)
         for hull in asset.get("hulls", []):
             vertices, faces = _read_obj(folder / hull)
             mesh = _mesh(stage, root.GetPath().AppendChild(_name(Path(hull).stem)), vertices.ravel().tolist(), faces.ravel().tolist())
@@ -257,6 +279,22 @@ def asset_layer(asset: dict[str, Any], cache_dir: Path) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     _write_whole(out, write)
     return out
+
+
+def _textured_parts(stage: Usd.Stage, path: Sdf.Path, parts: list[dict[str, Any]], textures: Path, level: str, materials: Materials) -> None:
+    """A GLB's parts as meshes under path, each with its base color texture (a PNG beside the layer) or its color."""
+    UsdGeom.Xform.Define(stage, path)
+    for k, part in enumerate(parts):
+        mesh = _mesh(stage, path.AppendChild(f"part_{k}"), part["vertices"].ravel().tolist(), part["faces"].ravel().tolist())
+        texture = None
+        if part["uv"] is not None and part["image"] is not None:
+            textures.mkdir(parents=True, exist_ok=True)
+            image = textures / f"part_{k}_{level}.png"
+            part["image"].save(image)
+            texture = f"./{textures.name}/{image.name}"
+            st = np.asarray(part["uv"], dtype=np.float32)
+            UsdGeom.PrimvarsAPI(mesh).CreatePrimvar("st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex).Set(Vt.Vec2fArray.FromNumpy(st))
+        _color(mesh, part["rgba"], materials, texture)
 
 
 # ---------------------------------------------------------------- writing a world
@@ -283,9 +321,9 @@ def _shape(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: M
         holder = UsdGeom.Xform.Define(stage, path)
         _set_pose(holder, pos, quat)
         holder.AddScaleOp().Set(Gf.Vec3f(*[float(v) for v in file.get("scale", [1, 1, 1])]))
-        holder.GetPrim().GetReferences().AddReference(
-            str(layer), Sdf.Path("/Asset").AppendChild(_name(Path(file["file"]).stem))
-        )
+        # the asset's look is one prim (its detail levels the "lod" variant set), each collision hull its own
+        part = "visual" if role == "visual" else _name(Path(file["file"]).stem)
+        holder.GetPrim().GetReferences().AddReference(str(layer), Sdf.Path("/Asset").AppendChild(part))
         return
     if kind == "box":
         gprim = UsdGeom.Cube.Define(stage, path)
@@ -368,7 +406,7 @@ def mesh_layer(mesh: dict[str, Any], cache_dir: Path, with_texcoords: bool = Fal
     key = {k: mesh.get(k) for k in ("vertices", "faces")}
     if with_texcoords:
         key["texcoords"] = mesh.get("texcoords")
-    digest = hashlib.sha256((FORMAT + json.dumps(key, sort_keys=True)).encode()).hexdigest()[:16]
+    digest = hashlib.sha256((WRITER + json.dumps(key, sort_keys=True)).encode()).hexdigest()[:16]
     out = Path(cache_dir) / "meshes" / f"mesh-{digest}.usdc"
     if out.exists():
         return out
@@ -454,7 +492,7 @@ def stamp_versions(root_file: Path) -> int:
 def hfield_layer(shape: dict[str, Any], cache_dir: Path) -> Path:
     """A height field as a layer of its own (/Hill), kept by its content so its prisms are written once."""
     key = {k: shape.get(k) for k in ("hfield", "rgba", "role")}
-    digest = hashlib.sha256((FORMAT + json.dumps(key, sort_keys=True)).encode()).hexdigest()[:16]
+    digest = hashlib.sha256((WRITER + json.dumps(key, sort_keys=True)).encode()).hexdigest()[:16]
     out = Path(cache_dir) / "hills" / f"hill-{digest}.usdc"
     if out.exists():
         return out

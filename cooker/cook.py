@@ -547,7 +547,12 @@ def cook(args):
         "frame": "z-up",
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    emit("meta", 0.92)
+    emit("meta", 0.9)
+    # its lower detail levels (visual_medium.glb, visual_low.glb), listed in meta.json
+    import levels
+
+    meta["levels"] = levels.bake(out_dir)
+    emit("levels", 0.92, levels=[level["triangles"] for level in meta["levels"]])
 
     if args.validate:
         result = validate(out_dir, meta)

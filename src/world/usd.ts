@@ -67,12 +67,18 @@ export function usdDescription(
     const item = items.get(body.itemId);
     if (item?.kind === "usd" || item?.kind === "spawn") continue;
     const shapes: UsdShape[] = [];
+    const looks = new Set<string>();
     for (const shape of body.shapes) {
       if (shape.meshFile) {
         const asset = assets[shape.meshFile.asset];
         const dir = machine.assetDirs[shape.meshFile.asset];
         if (!asset || !dir) continue;
         usedAssets[asset.id] = { id: asset.id, visuals: asset.visuals, hulls: asset.hulls, dir };
+        // an asset's look is one prim in the USD (its visual files, at each detail level: the "lod" variant set)
+        if (shape.role === "visual") {
+          if (looks.has(asset.id)) continue;
+          looks.add(asset.id);
+        }
       }
       shapes.push(
         shape.texture ? { ...shape, textureFile: machine.texture(shape.texture) } : shape,

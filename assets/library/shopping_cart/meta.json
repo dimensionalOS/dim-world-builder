@@ -92,5 +92,25 @@
   ],
   "license": "CC0-1.0",
   "source": "https://kenney.nl/assets/mini-market",
-  "frame": "z-up"
+  "frame": "z-up",
+  "levels": [
+    {
+      "name": "high",
+      "file": "visual.glb",
+      "triangles": 384,
+      "error": 0.0
+    },
+    {
+      "name": "medium",
+      "file": "visual_medium.glb",
+      "triangles": 96,
+      "error": 0.20561
+    },
+    {
+      "name": "low",
+      "file": "visual_low.glb",
+      "triangles": 32,
+      "error": 0.45851
+    }
+  ]
 }
