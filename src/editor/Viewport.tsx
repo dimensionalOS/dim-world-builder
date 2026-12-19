@@ -49,7 +49,7 @@ import {
   updateItems,
   useEditor,
 } from "./store.ts";
-import { makeItem } from "../world/defaults.ts";
+import { makeItem, randomHex } from "../world/defaults.ts";
 
 /** keep the tag tool on after a placement (one tag per click) */
 const setNavToolTag = () => setNavTool("tag");
@@ -1338,7 +1338,7 @@ function Gizmo() {
         object.position.dot(UNIT[axis].clone().applyQuaternion(object.quaternion)) +
         object.scale.getComponent(axis) * anchor
       );
-      const step = `extend-${crypto.randomUUID()}`;
+      const step = `extend-${randomHex(12)}`;
       edit((p) => ({
         ...p,
         items: p.items.map((i) => (i.id === item.id ? posedFrom(object, i) : i)),

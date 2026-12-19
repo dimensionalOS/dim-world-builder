@@ -1,6 +1,6 @@
 // A USD file, as cooker/usd_world.py's inspect() reports it -> the editor's project, and an import's prims -> items.
 
-import { emptyProject } from "./defaults.ts";
+import { emptyProject, randomHex } from "./defaults.ts";
 import { DEFAULT_SPAWN_VOLUME } from "./spawns.ts";
 import type { CameraView, Item, Project, Quat, SpawnVolume, UsdImport, Vec3 } from "./types.ts";
 
@@ -60,7 +60,7 @@ const lowest = (project: Pick<Project, "floors">) =>
 export function projectFromInspected(
   inspected: Inspected,
   name: string,
-  newId: () => string = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12),
+  newId: () => string = () => randomHex(12),
 ): Project {
   const base: Project = inspected.project
     ? { ...emptyProject(name), ...inspected.project, items: [], spawns: [], views: [] } as Project

@@ -6,13 +6,10 @@ import { CameraView, parseKey, Text, useCameraStream } from "../ui.ts";
 import { cameraListeners, view } from "./palette.ts";
 import { oneAtATime } from "./one_at_a_time.ts";
 import { getState, subscribe, useEditor } from "./store.ts";
+import { randomHex } from "../world/defaults.ts";
 
 // this page's own video: another page's camera never shows here
-// (getRandomValues: randomUUID is only on https pages, and Desktop is often plain http)
-const pageView = `v${
-  [...crypto.getRandomValues(new Uint8Array(6))].map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("")
-}`;
+const pageView = `v${randomHex(12)}`;
 
 export function RustRender() {
   const on = useEditor((s) => s.rustRender);

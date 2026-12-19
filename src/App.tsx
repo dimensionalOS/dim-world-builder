@@ -23,7 +23,7 @@ import {
   Toggle,
   useBackendEvents,
 } from "./ui.ts";
-import { emptyProject } from "./world/defaults.ts";
+import { emptyProject, randomHex } from "./world/defaults.ts";
 import { testCourse } from "./world/examples.ts";
 import { clutterYard } from "./world/examples_clutter.ts";
 import { office555 } from "./world/examples_office.ts";
@@ -1155,7 +1155,7 @@ function worldFromImport(name: string, id: string, meta: ImportMeta): Project {
   return { ...project, usdImports: [record], items: [...project.items, ...items] };
 }
 
-const newItemId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+const newItemId = () => randomHex(12);
 
 const isUsd = (name: string) => /\.usd[acz]?$/i.test(name);
 
