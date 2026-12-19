@@ -668,7 +668,7 @@ export function bodyObject(
         loadedVisuals.add(asset.id);
         const levels = asset.levels?.length
           ? asset.levels
-          : [{ name: "high", file: "visual.glb", triangles: 0, error: 0 }];
+          : [{ name: "high", file: asset.display ?? "visual.glb", triangles: 0, error: 0 }];
         const grown = Math.max(...shape.meshFile.scale.map(Math.abs));
         tracked(Promise.all(levels.map((level) => loadGlb(`${asset.base}/${level.file}`)))).then(
           (loaded) => {

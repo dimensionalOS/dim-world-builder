@@ -106,7 +106,64 @@ async function assets(): Promise<{ list: MeshAsset[]; dirs: Record<string, strin
   } catch {
     // no imports yet
   }
+  list.push(...await libraryModels(dirs));
   return { list, dirs };
+}
+
+// the model library: one folder per model (model.usda with its lod variants, model.glb, thumb.png, meta.json), read
+// where it is and never written (scenes reference its models); recording2sim keeps it in ~/.cache/recording2sim/assets
+const modelsDir = (flag("models") ?? Deno.env.get("DIM_WORLD_BUILDER_MODELS") ??
+  `${home}/.cache/recording2sim/assets`)
+  .replace(/\/$/, "");
+const modelSizesFile = `${dataDir}/model_sizes.json`;
+
+async function libraryModels(dirs: Record<string, string>): Promise<MeshAsset[]> {
+  const found: { folder: string; usd: string; stamp: string; meta: Record<string, unknown> }[] = [];
+  try {
+    for await (const entry of Deno.readDir(modelsDir)) {
+      const usd = `${modelsDir}/${entry.name}/model.usda`;
+      const stat = await Deno.stat(usd).catch(() => null);
+      const shown = await Deno.stat(`${modelsDir}/${entry.name}/model.glb`).then(
+        () => true,
+        () => false,
+      );
+      if (!entry.isDirectory || !stat || !shown) continue;
+      const meta = await readJson<Record<string, unknown>>(
+        `${modelsDir}/${entry.name}/meta.json`,
+        {},
+      );
+      found.push({ folder: entry.name, usd, stamp: `${usd}:${stat.mtime?.getTime()}`, meta });
+    }
+  } catch {
+    return [];
+  }
+  // each model's size, measured once per version of its file
+  const sizes = await readJson<Record<string, number[]>>(modelSizesFile, {});
+  const missing = found.filter((m) => !sizes[m.stamp]);
+  if (missing.length) {
+    const measured = await store.worker.request<Record<string, number[]>>("model_sizes", {
+      paths: missing.map((m) => m.usd),
+    }).catch(() => ({} as Record<string, number[]>));
+    for (const m of missing) if (measured[m.usd]) sizes[m.stamp] = measured[m.usd];
+    await Deno.writeTextFile(modelSizesFile, JSON.stringify(sizes)).catch(() => {});
+  }
+  return found.sort((a, b) => a.folder.localeCompare(b.folder)).map((m) => {
+    const id = `model_${m.folder}`;
+    dirs[id] = `${modelsDir}/${m.folder}`;
+    return {
+      id,
+      name: String(m.meta.name ?? m.folder),
+      category: "models",
+      size: (sizes[m.stamp] ?? [1, 1, 1]) as Vec3,
+      base: `files/models/${m.folder}`,
+      visuals: [],
+      hulls: [],
+      display: "model.glb",
+      usd: m.usd,
+      ...(m.meta.license ? { license: String(m.meta.license) } : {}),
+      ...(m.meta.url ? { source: String(m.meta.url) } : {}),
+    };
+  });
 }
 
 // ── saved worlds: USD files (backend/usd.ts); worlds saved as .json by older versions are converted once ──
@@ -1321,6 +1378,9 @@ async function serve(request: Request): Promise<Response> {
     }
     if (path.startsWith("/files/imports/")) {
       return await file(importsDir, path.slice("/files/imports/".length));
+    }
+    if (path.startsWith("/files/models/")) {
+      return await file(modelsDir, path.slice("/files/models/".length));
     }
     if (path.startsWith("/files/usd/")) {
       return await file(store.importsDir, path.slice("/files/usd/".length));

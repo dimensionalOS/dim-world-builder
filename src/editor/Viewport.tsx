@@ -441,30 +441,44 @@ function Lighting() {
 }
 
 /** when most frames of a run of drawing miss the display's refresh, the costliest fancy feature still on goes off */
-function watchFrameDrops(viewer: { onFrame(listener: () => void): () => void }) {
+function watchFrameDrops(
+  viewer: { onFrame(listener: () => void): () => void; canvas: HTMLCanvasElement },
+) {
   let last = 0;
   let refresh = Infinity;
   let frames = 0;
   let dropped = 0;
+  const judge = () => {
+    if (frames >= 2 && dropped * 2 > frames) {
+      const eased = easeRendering();
+      if (eased) {
+        toast({
+          title: "Rendering eased",
+          message: `${eased} off: frames were dropping (Fancy rendering turns it back on)`,
+        });
+      }
+    }
+    frames = 0;
+    dropped = 0;
+  };
+  // only drawing the user is waiting on counts: frames while a pointer is down (an orbit, a drag), no model loading
+  let held = false;
+  viewer.canvas.addEventListener("pointerdown", () => (held = true));
+  addEventListener("pointerup", () => {
+    held = false;
+    judge();
+  });
   viewer.onFrame(() => {
     const now = performance.now();
     const gap = now - last;
     last = now;
     refresh = Math.min(refresh, gap);
-    if (gap > 4 * refresh) {
-      if (frames >= 2 && dropped * 2 > frames) {
-        const eased = easeRendering();
-        if (eased) {
-          toast({
-            title: "Rendering eased",
-            message: `${eased} off: frames were dropping (Fancy rendering turns it back on)`,
-          });
-        }
-      }
+    if (!held || pendingLoads > 0) {
       frames = 0;
       dropped = 0;
       return;
     }
+    if (gap > 4 * refresh) return judge();
     frames++;
     if (gap > 2 * refresh) dropped++;
   });
