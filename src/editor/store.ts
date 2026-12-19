@@ -482,9 +482,9 @@ export function addLabelPoint(point: Vec3) {
         props: {
           start_spawn: (state.project.items.find((i) => i.kind === "spawn")?.name ?? "default")
             .toLowerCase().replace(
-            /[^a-z0-9]+/g,
-            "_",
-          ),
+              /[^a-z0-9]+/g,
+              "_",
+            ),
         },
       }
       : {}),

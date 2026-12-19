@@ -6,12 +6,13 @@
 
 import { usdDescription } from "../src/world/usd.ts";
 import {
-  type ImportMeta,
   importItems,
+  type ImportMeta,
   type Inspected,
   projectFromInspected,
 } from "../src/world/usd_read.ts";
 import { keyedProject, packageName } from "../src/world/keys.ts";
+import { withSpawnItems } from "../src/world/spawns.ts";
 import type { MeshAsset, Project } from "../src/world/types.ts";
 
 export interface UsdPaths {
@@ -66,7 +67,12 @@ export class UsdWorker {
         buffer = lines.pop() ?? "";
         for (const line of lines) {
           if (!line.trim()) continue;
-          const reply = JSON.parse(line) as { id: number; ok: boolean; result?: unknown; error?: string };
+          const reply = JSON.parse(line) as {
+            id: number;
+            ok: boolean;
+            result?: unknown;
+            error?: string;
+          };
           const waiting = this.#pending.get(reply.id);
           this.#pending.delete(reply.id);
           if (reply.ok) waiting?.resolve(reply.result);
@@ -75,7 +81,9 @@ export class UsdWorker {
       }
     })().catch(() => {}).finally(() => {
       // it exited: fail what's waiting, start again on the next request
-      for (const waiting of this.#pending.values()) waiting.reject(new Error("the USD worker exited"));
+      for (const waiting of this.#pending.values()) {
+        waiting.reject(new Error("the USD worker exited"));
+      }
       this.#pending.clear();
       this.#child = null;
       this.#writer = null;
@@ -102,7 +110,10 @@ export interface Machine {
 
 /** saved worlds as USD files, imports, export and the checks that read a world's USD */
 export class WorldStore {
+  /** reads and writes worlds */
   readonly worker: UsdWorker;
+  /** the slow checks (clips, view images), so a big world's check never holds up opening or saving one */
+  readonly checker: UsdWorker;
   #paths: UsdPaths;
   #machine: Machine;
   #cache = new Map<string, { mtime: number; project: Project }>();
@@ -111,6 +122,7 @@ export class WorldStore {
     this.#paths = paths;
     this.#machine = machine;
     this.worker = new UsdWorker(paths);
+    this.checker = new UsdWorker(paths);
   }
 
   get importsDir() {
@@ -139,7 +151,9 @@ export class WorldStore {
     try {
       for await (const entry of Deno.readDir(this.#paths.projectsDir)) {
         if (!entry.isDirectory || entry.name.startsWith(".")) continue;
-        if (await exists(`${this.#paths.projectsDir}/${entry.name}/scene.usda`)) names.push(entry.name);
+        if (await exists(`${this.#paths.projectsDir}/${entry.name}/scene.usda`)) {
+          names.push(entry.name);
+        }
       }
     } catch {
       // none yet
@@ -166,7 +180,7 @@ export class WorldStore {
 
   /** save a world (its name is its file's folder); returns the file */
   async save(unkeyed: Project): Promise<string> {
-    const project = keyedProject(unkeyed);
+    const project = withSpawnItems(keyedProject(unkeyed));
     const name = packageName(project.name);
     const file = this.file(name);
     await this.worker.request("write", {
@@ -194,7 +208,11 @@ export class WorldStore {
       imported.correction = meta.correction;
       for (const kept of imported.items) {
         if (kept.item.kind !== "usd") continue;
-        kept.item.params = { ...kept.item.params, import: id, node: nodes.get(kept.prim) ?? kept.item.params.node };
+        kept.item.params = {
+          ...kept.item.params,
+          import: id,
+          node: nodes.get(kept.prim) ?? kept.item.params.node,
+        };
       }
     }
     const project = projectFromInspected(inspected, name);
@@ -219,11 +237,24 @@ export class WorldStore {
     });
   }
 
-  /** write the world as a folder of USD files + assets, or one .usdz */
-  async export(project: Project, out: string, form: "dir" | "usdz", rootFile = "scene.usda") {
+  /** write the world as a folder of USD files + assets, or one .usdz; `clean`: the folder is this world's own export */
+  async export(
+    project: Project,
+    out: string,
+    form: "dir" | "usdz",
+    rootFile = "scene.usda",
+    clean = false,
+  ) {
     return await this.worker.request<{ path: string; files: string[]; unresolved: string[] }>(
       "export",
-      { desc: await this.description(project), out, form, cacheDir: this.assetsCache, rootFile },
+      {
+        desc: await this.description(project),
+        out,
+        form,
+        cacheDir: this.assetsCache,
+        rootFile,
+        clean,
+      },
     );
   }
 

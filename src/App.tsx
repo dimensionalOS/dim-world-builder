@@ -71,7 +71,7 @@ import {
   useMenu,
 } from "./editor/store.ts";
 import { makeItem } from "./world/defaults.ts";
-import { type ImportMeta, importItems } from "./world/usd_read.ts";
+import { importItems, type ImportMeta } from "./world/usd_read.ts";
 import { cameraListeners, view } from "./editor/palette.ts";
 
 type Tab = "shapes" | "items" | "builders" | "scene" | "nav" | "views";
@@ -386,9 +386,14 @@ export function App() {
         }}
         onUsd={(id, meta) => {
           const { project } = getState();
-          const floor = project.floors.find((f) => f.id === project.activeFloor) ?? project.floors[0];
+          const floor = project.floors.find((f) => f.id === project.activeFloor) ??
+            project.floors[0];
           const { record, items } = importItems(id, meta, floor.id, floor.elevation, newItemId);
-          edit((p) => ({ ...p, usdImports: [...(p.usdImports ?? []), record], items: [...p.items, ...items] }));
+          edit((p) => ({
+            ...p,
+            usdImports: [...(p.usdImports ?? []), record],
+            items: [...p.items, ...items],
+          }));
         }}
       />
       <ExportDialog open={exporting} onClose={() => setExporting(false)} />
@@ -1112,7 +1117,11 @@ function ImportDialog(
   useEffect(() => {
     if (usdJob?.state === "done" && usdJob.result) {
       onUsd(usdJob.id, usdJob.result.import);
-      toast({ title: "Imported", message: `${usdJob.result.import.prims.length} prims`, tone: "ok" });
+      toast({
+        title: "Imported",
+        message: `${usdJob.result.import.prims.length} prims`,
+        tone: "ok",
+      });
     }
   }, [usdJob?.state]);
   const [file, setFile] = useState<File | null>(null);
@@ -1161,9 +1170,10 @@ function ImportDialog(
             icon="download"
             loading={usdJob?.state === "running"}
             data-testid="import-usd"
-            onClick={() => startUsd().catch((error) =>
-              toast({ title: "Import", message: String(error), tone: "danger" })
-            )}
+            onClick={() =>
+              startUsd().catch((error) =>
+                toast({ title: "Import", message: String(error), tone: "danger" })
+              )}
           >
             Import USD
           </Button>
@@ -1219,7 +1229,11 @@ function ImportDialog(
           />
         </Field>
         {usdJob && (
-          <Text small tone={usdJob.state === "failed" ? "danger" : undefined} data-testid="usd-progress">
+          <Text
+            small
+            tone={usdJob.state === "failed" ? "danger" : undefined}
+            data-testid="usd-progress"
+          >
             {usdJob.state === "running" ? `${usdJob.stage}…` : usdJob.stage}
           </Text>
         )}
@@ -1440,7 +1454,8 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
             <Text small muted>
               {format === "dir"
                 ? `Writes ${name}/scene.usda, the layers it references (mesh assets, hills, imported files) and their textures, with relative paths: what sim2 loads.`
-                : `Writes ${name}.usdz: the scene and everything it uses in one package, for other USD tools.`}{" "}
+                : `Writes ${name}.usdz: the scene and everything it uses in one package, for other USD tools.`}
+              {" "}
               Spawn points are DimosSpawnAPI prims under {name}/spawns.
             </Text>
           </div>

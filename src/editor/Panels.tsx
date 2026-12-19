@@ -174,7 +174,9 @@ export function LibraryPanel({ assets, onImport }: { assets: MeshAsset[]; onImpo
   return (
     <div style={section} data-testid="add-panel">
       <Palette entries={entries} search>
-        <Button icon="upload" onClick={onImport} data-testid="import-open">Import a GLB…</Button>
+        <Button icon="upload" onClick={onImport} data-testid="import-open">
+          Import a model (GLB, OBJ, USD)…
+        </Button>
       </Palette>
     </div>
   );

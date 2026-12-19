@@ -6,6 +6,7 @@
 // The API, as dimos.yaml declares it:
 //   POST /api/export                 public: write a world as USD: a folder (scene.usda + assets) or one .usdz
 //                                      (body: { project } | { name }, parentDir?, format?: "dir" | "usdz")
+//   POST /api/save-as                public: save a saved world to a .usda/.usdz anywhere, kept up to date (body: { name, path })
 //   POST /api/import-usd             public: bring a USD file's prims into a saved world as items (body: { name, path })
 //   GET  /api/library                public: every placeable mesh asset (library + cooked imports)
 //   GET  /api/projects               public: saved projects
@@ -38,7 +39,7 @@
 //   GET  /files/images/<id>.<ext>    private: uploaded reference photos
 
 import { newImportId, newItemId, WorldStore } from "./usd.ts";
-import { type ImportMeta, importItems } from "../src/world/usd_read.ts";
+import { importItems, type ImportMeta } from "../src/world/usd_read.ts";
 import type { ImageParams, Item, MeshAsset, Project, Vec3 } from "../src/world/types.ts";
 import { emptyProject } from "../src/world/defaults.ts";
 import { testCourse } from "../src/world/examples.ts";
@@ -48,6 +49,7 @@ import { keyedProject, packageName, slug } from "../src/world/keys.ts";
 import { mergeEdits } from "../src/world/merge.ts";
 import { classifyClips, type Clip, type RawClip } from "../src/world/clips.ts";
 import { buildWorld } from "../src/world/geometry.ts";
+import { withSpawnItems } from "../src/world/spawns.ts";
 
 const app = JSON.parse(Deno.env.get("DIMOS_APP") ?? "{}") as {
   name?: string;
@@ -247,7 +249,10 @@ const SUPPORT_KINDS = new Set(["slab", "hill"]);
 
 /** the prims (under the world's root) whose collision shapes are each one item's, for the clip check */
 function clipOwners(project: Project, assetsById: Record<string, MeshAsset>) {
-  const owners: Record<string, { key: string; name: string; kind: string | null; support?: boolean }> = {};
+  const owners: Record<
+    string,
+    { key: string; name: string; kind: string | null; support?: boolean }
+  > = {};
   const keyed = keyedProject(project);
   const imports = new Map((keyed.usdImports ?? []).map((i) => [i.id, i]));
   for (const body of buildWorld(keyed, assetsById).bodies) {
@@ -255,7 +260,11 @@ function clipOwners(project: Project, assetsById: Record<string, MeshAsset>) {
     if (item?.kind === "usd") {
       const imported = imports.get(item.params.import);
       if (imported) {
-        owners[`${imported.name}/${item.params.prim}`] = { key: body.name, name: body.label, kind: "usd" };
+        owners[`${imported.name}/${item.params.prim}`] = {
+          key: body.name,
+          name: body.label,
+          kind: "usd",
+        };
       }
       continue;
     }
@@ -269,12 +278,44 @@ function clipOwners(project: Project, assetsById: Record<string, MeshAsset>) {
   return owners;
 }
 
-async function clipCheck(project: Project, tolerance = 0.02): Promise<ClipReport> {
+// one check at a time; requests that arrive meanwhile share the next run, on the newest world asked about (a page asks
+// after every edit: checking each version of a big world in turn would fall further and further behind)
+let clipsRunning = false;
+let clipsNext:
+  | { project: Project; tolerance: number; waiters: ((report: ClipReport) => void)[] }
+  | null = null;
+
+function clipCheck(project: Project, tolerance = 0.02): Promise<ClipReport> {
+  return new Promise((resolve) => {
+    clipsNext = { project, tolerance, waiters: [...(clipsNext?.waiters ?? []), resolve] };
+    if (!clipsRunning) runClipChecks();
+  });
+}
+
+async function runClipChecks() {
+  clipsRunning = true;
+  while (clipsNext) {
+    const { project, tolerance, waiters } = clipsNext;
+    clipsNext = null;
+    const report = await checkClipsNow(project, tolerance);
+    for (const waiter of waiters) waiter(report);
+  }
+  clipsRunning = false;
+}
+
+async function checkClipsNow(project: Project, tolerance: number): Promise<ClipReport> {
   try {
     const { list } = await assets();
     const owners = clipOwners(project, Object.fromEntries(list.map((a) => [a.id, a])));
-    const raw = await store.scratch(project, (scene) =>
-      store.worker.request<{ tolerance_m: number; clips: RawClip[] }>("clips", { scene, owners, tolerance }));
+    const raw = await store.scratch(
+      project,
+      (scene) =>
+        store.checker.request<{ tolerance_m: number; clips: RawClip[] }>("clips", {
+          scene,
+          owners,
+          tolerance,
+        }),
+    );
     const clips = classifyClips(project, raw.clips);
     const problems = clips.filter((c) => c.severity === "problem");
     return {
@@ -300,7 +341,7 @@ const safeName = (name: string) => packageName(decodeURIComponent(name));
 
 /** save a world (as USD); `api` saves (agents) are also pushed to the open pages, which show them live */
 async function saveProject(unkeyed: Project, source: Source = "api", linked = true) {
-  const project = keyedProject(unkeyed);
+  const project = withSpawnItems(keyedProject(unkeyed));
   const name = packageName(project.name);
   const previous = await store.load(name);
   const before = previous ? JSON.stringify(previous, null, 2) : null;
@@ -317,7 +358,12 @@ async function saveLinked(name: string, project: Project): Promise<string | null
   if (!linked || !/\.usd[az]?$/i.test(linked)) return null;
   const dir = linked.replace(/\/[^/]*$/, "");
   const file = linked.slice(dir.length + 1);
-  await store.export(project, linked.toLowerCase().endsWith(".usdz") ? linked : dir, linked.toLowerCase().endsWith(".usdz") ? "usdz" : "dir", file);
+  await store.export(
+    project,
+    linked.toLowerCase().endsWith(".usdz") ? linked : dir,
+    linked.toLowerCase().endsWith(".usdz") ? "usdz" : "dir",
+    file,
+  );
   return linked;
 }
 
@@ -398,7 +444,12 @@ async function projectFromPath(
 ): Promise<{ project: Project; linkable: string | null }> {
   let path = given.replace(/^~(?=$|\/)/, home);
   if ((await Deno.stat(path)).isDirectory) {
-    const inside = [`${path}/scene.usda`, `${path}/scene.usdc`, `${path}/scene.usd`, `${path}/scene.json`];
+    const inside = [
+      `${path}/scene.usda`,
+      `${path}/scene.usdc`,
+      `${path}/scene.usd`,
+      `${path}/scene.json`,
+    ];
     const found = (await Promise.all(inside.map((f) => Deno.stat(f).then(() => f, () => null))))
       .find(Boolean);
     if (!found) throw new Error(`${path} has no scene.usda (not a USD world folder)`);
@@ -452,7 +503,7 @@ interface UsdImportJob {
   id: string;
   state: "running" | "done" | "failed";
   stage: string;
-  result?: { import: ImportMeta & { id: string }; };
+  result?: { import: ImportMeta & { id: string } };
 }
 const usdJobs = new Map<string, UsdImportJob>();
 
@@ -474,7 +525,11 @@ function startUsdImport(source: string, name: string, cleanup?: string): UsdImpo
 }
 
 /** the import's prims as items of a world, on its active floor */
-function withImport(project: Project, id: string, meta: ImportMeta): { project: Project; added: string[] } {
+function withImport(
+  project: Project,
+  id: string,
+  meta: ImportMeta,
+): { project: Project; added: string[] } {
   const floor = project.floors.find((f) => f.id === project.activeFloor) ?? project.floors[0];
   const { record, items } = importItems(id, meta, floor.id, floor.elevation, newItemId);
   return {
@@ -829,7 +884,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     const parent = (body.parentDir || `${home}/dimos_worlds`).replace(/^~(?=$|\/)/, home);
     const name = packageName(project.name);
     const out = format === "usdz" ? `${parent}/${name}.usdz` : `${parent}/${name}`;
-    const result = await store.export(project, out, format);
+    const result = await store.export(project, out, format, "scene.usda", true);
     if (body.project) await saveProject(project, "page");
     return json({ ...result, name, format, ...clipSummary(await clipCheck(project)) });
   }
@@ -838,7 +893,9 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     const body = await request.json() as { name?: string; path?: string };
     const project = await store.load(safeName(body.name ?? ""));
     if (!project) return json({ error: `no project ${body.name}` }, 404);
-    if (!body.path) return json({ error: "give { name, path } (a .usda/.usdc/.usdz/.usd file)" }, 400);
+    if (!body.path) {
+      return json({ error: "give { name, path } (a .usda/.usdc/.usdz/.usd file)" }, 400);
+    }
     const source = body.path.replace(/^~(?=$|\/)/, home);
     const id = newImportId(source.split("/").pop()!.replace(USD_FILE, ""));
     let meta: ImportMeta;
@@ -849,7 +906,12 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     }
     const { project: next, added } = withImport(project, id, meta);
     await saveProject(next);
-    return json({ import: id, added, items: next.items.length, ...clipSummary(await clipCheck(next)) });
+    return json({
+      import: id,
+      added,
+      items: next.items.length,
+      ...clipSummary(await clipCheck(next)),
+    });
   }
   if (route === "GET /api/project/clips") {
     const name = safeName(url.searchParams.get("name") ?? "");
@@ -982,7 +1044,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     const out = `${dataDir}/renders/${safeName(name)}_${key}.png`;
     try {
       await store.scratch(project, (scene) =>
-        store.worker.request("render_view", {
+        store.checker.request("render_view", {
           scene,
           camera: key,
           width: size("width", 960),
@@ -1029,10 +1091,12 @@ async function api(request: Request, url: URL): Promise<Response | null> {
       worlds,
     });
   }
-  if (route === "POST /api/internal/save-as") {
-    const body = await request.json() as { project?: Project; path?: string };
-    const project = body.project;
-    if (!project?.format || !body.path) return json({ error: "give { project, path }" }, 400);
+  if (route === "POST /api/internal/save-as" || route === "POST /api/save-as") {
+    const body = await request.json() as { project?: Project; name?: string; path?: string };
+    const project = body.project ?? (body.name ? await store.load(safeName(body.name)) : null);
+    if (!project?.format || !body.path) {
+      return json({ error: "give { name (a saved world) or project, path }" }, 400);
+    }
     let path = body.path.replace(/^~(?=$|\/)/, home);
     if (await Deno.stat(path).then((s) => s.isDirectory, () => false)) {
       path = `${path.replace(/\/$/, "")}/${packageName(project.name)}.usda`;
@@ -1137,7 +1201,7 @@ async function file(dir: string, path: string): Promise<Response> {
 // changes to saved worlds run one at a time: a read-change-write never interleaves with another (a page's autosave)
 let writing: Promise<unknown> = Promise.resolve();
 const changesWorlds =
-  /^(PUT|POST|PATCH|DELETE) \/api\/(internal\/projects\/|project\b|views\b|generate$|open$|internal\/save-as$|import-usd$|export$)/;
+  /^(PUT|POST|PATCH|DELETE) \/api\/(internal\/projects\/|project\b|views\b|generate$|open$|internal\/save-as$|save-as$|import-usd$|export$)/;
 
 async function serve(request: Request): Promise<Response> {
   const url = new URL(request.url);

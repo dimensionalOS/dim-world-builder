@@ -377,42 +377,43 @@ def check_hulls(hulls, source_bounds, tolerance=0.2):
 # ---------------------------------------------------------------- MuJoCo
 
 
-def mjcf(out_dir, meta, with_floor=False):
-    assets, geoms = [], []
-    for i, v in enumerate(meta["visuals"]):
-        assets.append(f'<mesh name="v{i}" file="{v["file"]}"/>')
-        rgba = " ".join(f"{c:.4g}" for c in v["rgba"])
-        # same attributes the exporter (src/world/mjcf.ts) gives visual geoms: no contact, no mass
-        geoms.append(
-            f'<geom type="mesh" mesh="v{i}" rgba="{rgba}" contype="0" conaffinity="0" mass="0" group="1" material="m"/>'
-        )
-    for i, h in enumerate(meta["hulls"]):
-        assets.append(f'<mesh name="h{i}" file="{h}"/>')
-        geoms.append(f'<geom type="mesh" mesh="h{i}" group="3" rgba="0.9 0.3 0.9 0.4"/>')
-    floor = '<geom name="floor" type="plane" size="5 5 0.1" group="2"/>' if with_floor else ""
-    return f"""<mujoco model="{meta["id"]}">
-  <compiler meshdir="{out_dir}"/>
-  <visual><global offwidth="1024" offheight="1024"/><quality shadowsize="0"/></visual>
-  <asset>
-    <material name="m" specular="0.15" shininess="0.2"/>
-    {chr(10).join("    " + a for a in assets)}
-  </asset>
-  <worldbody>
-    <light directional="true" pos="0 0 5" dir="-0.3 0.5 -1" diffuse="0.55 0.55 0.55" castshadow="false"/>
-    <light directional="true" pos="0 0 5" dir="0.6 -0.4 -0.6" diffuse="0.25 0.25 0.25" castshadow="false"/>
-    {floor}
-    <body name="asset" pos="0 0 {0.02 if with_floor else 0}">
-      <freejoint/>
-      {chr(10).join("      " + g for g in geoms)}
-    </body>
-  </worldbody>
-</mujoco>"""
+def asset_scene(out_dir, meta, scratch, with_floor=False):
+    """The cooked asset as sim2 gets it (usd_world.asset_layer: visuals that don't collide, hulls that do), loose on
+    a floor: a USD scene MuJoCo reads, written into ``scratch``."""
+    from pxr import Gf, Usd, UsdGeom, UsdPhysics
+
+    import usd_world
+
+    layer = usd_world.asset_layer({**meta, "dir": str(out_dir)}, Path(scratch) / "layers")
+    scene = Path(scratch) / "scene.usda"
+    stage = Usd.Stage.CreateNew(str(scene))
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    root = UsdGeom.Xform.Define(stage, "/cook")
+    stage.SetDefaultPrim(root.GetPrim())
+    UsdPhysics.Scene.Define(stage, "/PhysicsScene")
+    if with_floor:
+        floor = UsdGeom.Plane.Define(stage, "/cook/floor")
+        floor.CreateAxisAttr("Z")
+        floor.CreateWidthAttr(10.0)
+        floor.CreateLengthAttr(10.0)
+        UsdPhysics.CollisionAPI.Apply(floor.GetPrim())
+    asset = UsdGeom.Xform.Define(stage, "/cook/asset")
+    asset.AddTranslateOp().Set(Gf.Vec3d(0, 0, 0.02 if with_floor else 0))
+    asset.GetPrim().GetReferences().AddReference(str(layer))
+    UsdPhysics.RigidBodyAPI.Apply(asset.GetPrim())
+    stage.GetRootLayer().Save()
+    return scene
 
 
 def validate(out_dir, meta):
-    import mujoco
+    import tempfile
 
-    model = mujoco.MjModel.from_xml_string(mjcf(Path(out_dir).resolve(), meta, with_floor=True))
+    import mujoco
+    import mujoco._usd  # noqa: F401  (MuJoCo's USD reader)
+
+    with tempfile.TemporaryDirectory() as scratch:
+        model = mujoco.MjSpec.from_file(str(asset_scene(out_dir, meta, scratch, with_floor=True))).compile()
     data = mujoco.MjData(model)
     for _ in range(200):
         mujoco.mj_step(model, data)
@@ -426,7 +427,15 @@ def render_thumb(out_dir, meta, size=256):
     """Transparent 3/4 view. On macOS this must run in the main thread of a normal python process."""
     import mujoco
 
-    model = mujoco.MjModel.from_xml_string(mjcf(Path(out_dir).resolve(), meta))
+    import tempfile
+
+    import mujoco._usd  # noqa: F401  (MuJoCo's USD reader)
+
+    with tempfile.TemporaryDirectory() as scratch:
+        spec = mujoco.MjSpec.from_file(str(asset_scene(Path(out_dir).resolve(), meta, scratch)))
+        spec.visual.global_.offwidth = 1024
+        spec.visual.global_.offheight = 1024
+        model = spec.compile()
     model.vis.headlight.ambient[:] = 0.35
     model.vis.headlight.diffuse[:] = 0.45
     data = mujoco.MjData(model)
@@ -445,7 +454,8 @@ def render_thumb(out_dir, meta, size=256):
     fovy = math.radians(model.vis.global_.fovy)
     camera.distance = 1.08 * radius / math.sin(fovy / 2)
     options = mujoco.MjvOption()
-    options.geomgroup[:] = [0, 1, 0, 0, 0, 0]
+    # the visuals (group 0), not the collision hulls (group 3)
+    options.geomgroup[:] = [1, 0, 0, 0, 0, 0]
     renderer.update_scene(data, camera=camera, scene_option=options)
     rgb = renderer.render().copy()
     renderer.enable_segmentation_rendering()

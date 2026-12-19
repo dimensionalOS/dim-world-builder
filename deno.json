@@ -4,6 +4,7 @@
     "dev": "deno run -A npm:vite",
     "build": "deno run -A npm:vite build",
     "test": "deno run -A npm:vitest run",
+    "test-usd": "deno test -A backend/usd.test.ts",
     "check": "deno check src/ vite.config.ts tools/esm_fetch.ts && deno check --config backend/deno.json backend/main.ts",
     "serve": "deno run -A --watch backend/main.ts --port 8787",
     "examples": "deno run -A tools/export_example.ts",

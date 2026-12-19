@@ -63,7 +63,11 @@ export function projectFromInspected(
   const base: Project = inspected.project
     ? { ...emptyProject(name), ...inspected.project, items: [], spawns: [], views: [] } as Project
     // someone else's scene brings its own floors: no ground slab under it
-    : { ...emptyProject(name), floors: [{ id: "ground", name: "Ground floor", elevation: 0 }], spawns: [] };
+    : {
+      ...emptyProject(name),
+      floors: [{ id: "ground", name: "Ground floor", elevation: 0 }],
+      spawns: [],
+    };
   const elevation = new Map(base.floors.map((f) => [f.id, f.elevation]));
   const ground = lowest(base)?.id ?? base.activeFloor;
   const onFloor = (floor: string | undefined, p: Vec3): [string, Vec3] => {

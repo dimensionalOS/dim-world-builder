@@ -129,6 +129,8 @@ def _write_whole(out: Path, write: Any) -> None:
     os.close(handle)
     try:
         write(Path(partial))
+        # mkstemp makes it private; a scene is an ordinary file
+        os.chmod(partial, 0o644)
         Path(partial).replace(out)
     finally:
         if os.path.exists(partial):
@@ -247,7 +249,8 @@ def asset_layer(asset: dict[str, Any], cache_dir: Path) -> Path:
             digest.update((folder / file).read_bytes())
         except OSError:
             pass
-    out = cache_dir / f"{_name(asset['id'])}-{digest.hexdigest()[:12]}" / "asset.usda"
+    # a name of its own: an export copies every layer into one folder by its file name
+    out = cache_dir / "assets" / f"{_name(asset['id'])}-{digest.hexdigest()[:12]}.usdc"
     if out.exists():
         return out
 
@@ -322,21 +325,16 @@ def _shape(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: M
         _set_pose(gprim, pos, quat)
         gprim.AddScaleOp().Set(Gf.Vec3f(*size[:3]))
     elif kind == "mesh" and shape.get("mesh"):
+        # the mesh's arrays live in a file of their own (sim2 wants a skeleton: no geometry in the scene's layer)
         mesh = shape["mesh"]
-        gprim = _mesh(stage, path, mesh["vertices"], mesh["faces"])
-        _set_pose(gprim, pos, quat)
         texture = shape.get("textureFile")
-        if texture and mesh.get("texcoords"):
-            st = np.asarray(mesh["texcoords"], dtype=np.float32).reshape(-1, 2).copy()
-            # MuJoCo's v runs down the image, USD's up
-            st[:, 1] = 1 - st[:, 1]
-            primvar = UsdGeom.PrimvarsAPI(gprim).CreatePrimvar("st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex)
-            primvar.Set(Vt.Vec2fArray.FromNumpy(st))
-            _color(gprim, rgba, materials, texture)
-            _role(gprim.GetPrim(), role, convex=True)
-            return
+        gprim = UsdGeom.Mesh.Define(stage, path)
+        gprim.GetPrim().GetReferences().AddReference(
+            str(mesh_layer(mesh, asset_layers["__cache__"], with_texcoords=bool(texture)))
+        )
+        _set_pose(gprim, pos, quat)
         _role(gprim.GetPrim(), role, convex=True)
-        _color(gprim, rgba, materials)
+        _color(gprim, rgba, materials, texture if texture and mesh.get("texcoords") else None)
         return
     else:
         return
@@ -383,12 +381,102 @@ def _hfield(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: 
         _role(prism.GetPrim(), "collision", convex=True)
 
 
+def mesh_layer(mesh: dict[str, Any], cache_dir: Path, with_texcoords: bool = False) -> Path:
+    """An inline mesh (vertices, faces[, texcoords]) as a layer of its own (/Mesh), kept by its content."""
+    key = {k: mesh.get(k) for k in ("vertices", "faces")}
+    if with_texcoords:
+        key["texcoords"] = mesh.get("texcoords")
+    digest = hashlib.sha256((FORMAT + json.dumps(key, sort_keys=True)).encode()).hexdigest()[:16]
+    out = Path(cache_dir) / "meshes" / f"mesh-{digest}.usdc"
+    if out.exists():
+        return out
+
+    def write(partial: Path) -> None:
+        stage = Usd.Stage.CreateNew(str(partial))
+        UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+        UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+        made = _mesh(stage, Sdf.Path("/Mesh"), mesh["vertices"], mesh["faces"])
+        if with_texcoords and mesh.get("texcoords"):
+            st = np.asarray(mesh["texcoords"], dtype=np.float32).reshape(-1, 2).copy()
+            # MuJoCo's v runs down the image, USD's up
+            st[:, 1] = 1 - st[:, 1]
+            primvar = UsdGeom.PrimvarsAPI(made).CreatePrimvar("st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex)
+            primvar.Set(Vt.Vec2fArray.FromNumpy(st))
+        stage.SetDefaultPrim(made.GetPrim())
+        stage.GetRootLayer().Save()
+
+    _write_whole(out, write)
+    return out
+
+
+def _spec_files(spec: Sdf.PrimSpec) -> set[str]:
+    """The files one prim spec names (references, payloads, its assetInfo identifier, asset-valued attributes), as
+    absolute paths: what sim2's skeleton check hashes."""
+    named: list[str] = []
+    for has_arcs, key in ((spec.hasReferences, "references"), (spec.hasPayloads, "payload")):
+        if not has_arcs:
+            continue
+        stated = spec.GetInfo(key)
+        for field in ("explicitItems", "addedItems", "prependedItems", "appendedItems"):
+            named += [arc.assetPath for arc in getattr(stated, field) if arc.assetPath]
+    identifier = spec.assetInfo.get("identifier") if spec.assetInfo else None
+    if isinstance(identifier, Sdf.AssetPath) and identifier.path:
+        named.append(identifier.path)
+    for attribute in spec.attributes:
+        if attribute.typeName not in (Sdf.ValueTypeNames.Asset, Sdf.ValueTypeNames.AssetArray):
+            continue
+        values = [attribute.default] + [
+            spec.layer.QueryTimeSample(attribute.path, t) for t in spec.layer.ListTimeSamplesForPath(attribute.path)
+        ]
+        for value in values:
+            if isinstance(value, Sdf.AssetPath) and value.path:
+                named.append(value.path)
+            elif isinstance(value, Sdf.AssetPathArray):
+                named += [a.path for a in value if a.path]
+    return {
+        os.path.normpath(str(spec.layer.ComputeAbsolutePath(asset)))
+        for asset in named
+        if "://" not in asset
+    }
+
+
+def stamp_versions(root_file: Path) -> int:
+    """Give every prim that names files an assetInfo version declaring their sha256 ("sha256:<hex>:<hex>...", ordered
+    by path), written into the root layer: sim2 refuses a scene whose prims don't. Returns how many prims got one."""
+    stage = Usd.Stage.Open(str(root_file))
+    root = stage.GetRootLayer()
+    named: dict[str, set[str]] = {}
+    for prim in stage.Traverse(Usd.TraverseInstanceProxies(Usd.PrimAllPrimsPredicate)):
+        for spec in prim.GetPrimStack():
+            files = _spec_files(spec)
+            if files:
+                named.setdefault(str(prim.GetPath()), set()).update(files)
+    hashes: dict[str, str] = {}
+    stamped = 0
+    for path, files in sorted(named.items()):
+        digests = []
+        for file in sorted(files):
+            if file not in hashes:
+                try:
+                    hashes[file] = hashlib.sha256(Path(file).read_bytes()).hexdigest()
+                except OSError:
+                    hashes[file] = ""
+            digests.append(hashes[file])
+        if not all(digests):
+            continue
+        spec = root.GetPrimAtPath(path) or Sdf.CreatePrimInLayer(root, path)
+        spec.assetInfo["version"] = "sha256:" + ":".join(digests)
+        stamped += 1
+    root.Save()
+    return stamped
+
+
 def hfield_layer(shape: dict[str, Any], cache_dir: Path) -> Path:
     """A height field as a layer of its own (/Hill), kept by its content: thousands of collision prisms are written
     once, not on every save."""
     key = {k: shape.get(k) for k in ("hfield", "rgba", "role")}
     digest = hashlib.sha256((FORMAT + json.dumps(key, sort_keys=True)).encode()).hexdigest()[:16]
-    out = Path(cache_dir) / f"hill-{digest}" / "hill.usda"
+    out = Path(cache_dir) / "hills" / f"hill-{digest}.usdc"
     if out.exists():
         return out
 
@@ -1139,7 +1227,7 @@ def _empty_glb() -> bytes:
 # ---------------------------------------------------------------- exporting: a directory of USD files, or one .usdz
 
 
-def export(desc: dict[str, Any], out: Path, form: str, cache_dir: Path, root_file: str = "scene.usda") -> dict[str, Any]:
+def export(desc: dict[str, Any], out: Path, form: str, cache_dir: Path, root_file: str = "scene.usda", clean: bool = False) -> dict[str, Any]:
     """Write the world and localize it: ``dir`` -> out/<root_file> + every file it uses (relative paths, written over
     what's there); ``usdz`` -> one package at out (a .usdz path)."""
     out = Path(out)
@@ -1150,17 +1238,30 @@ def export(desc: dict[str, Any], out: Path, form: str, cache_dir: Path, root_fil
             out.parent.mkdir(parents=True, exist_ok=True)
             flat = Path(scratch) / "localized"
             UsdUtils.LocalizeAsset(str(scene), str(flat))
+            stamp_versions(flat / "scene.usda")
             if out.exists():
                 out.unlink()
             if not UsdUtils.CreateNewUsdzPackage(Sdf.AssetPath(str(flat / "scene.usda")), str(out)):
                 raise RuntimeError(f"could not write {out}")
             files = [str(out)]
         else:
+            if clean and out.exists() and _ours(out / root_file):
+                # an earlier export of this world: start over, so no file of it lingers
+                shutil.rmtree(out)
             out.mkdir(parents=True, exist_ok=True)
             UsdUtils.LocalizeAsset(str(scene), str(out))
+            stamp_versions(out / root_file)
             files = sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file())
     written = out / root_file if form != "usdz" else out
     return {"path": str(written), "files": files, "unresolved": unresolved(str(written))}
+
+
+def _ours(scene: Path) -> bool:
+    """Whether World Builder wrote this scene file."""
+    try:
+        return WB in Sdf.Layer.OpenAsAnonymous(str(scene)).customLayerData
+    except Exception:  # noqa: BLE001  (not a USD file: not ours)
+        return False
 
 
 def unresolved(path: str) -> list[str]:
@@ -1197,6 +1298,9 @@ def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02
         owner = owner_of(geom.name or "")
         if owner is None or owners[owner].get("support"):
             continue
+        # a ground plane is what things stand on (and MuJoCo allows one only in the world body)
+        if geom.type == mujoco.mjtGeom.mjGEOM_PLANE:
+            continue
         body = holders.get(owner)
         if body is None:
             body = spec.worldbody.add_body(name=f"clip::{owner}")
@@ -1216,6 +1320,12 @@ def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02
         copy.name = f"clip::{geom.name}"
         copy.pos, copy.quat = world
         spec.delete(geom)
+    # nothing is simulated: every body gets a stand-in inertia (one whose geoms moved out has none of its own)
+    for body in spec.bodies:
+        if body.name != "world":
+            body.explicitinertial = True
+            body.mass = 1.0
+            body.inertia = [1.0, 1.0, 1.0]
     model = spec.compile()
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)

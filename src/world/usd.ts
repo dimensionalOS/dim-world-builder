@@ -75,7 +75,9 @@ export function usdDescription(
         if (!asset || !dir) continue;
         usedAssets[asset.id] = { id: asset.id, visuals: asset.visuals, hulls: asset.hulls, dir };
       }
-      shapes.push(shape.texture ? { ...shape, textureFile: machine.texture(shape.texture) } : shape);
+      shapes.push(
+        shape.texture ? { ...shape, textureFile: machine.texture(shape.texture) } : shape,
+      );
     }
     const mover = movers.get(body.name);
     bodies.push({

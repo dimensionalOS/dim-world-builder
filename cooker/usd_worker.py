@@ -15,7 +15,7 @@ def handle(cmd: str, args: dict) -> object:
     if cmd == "write":
         return usd_world.write_scene(args["desc"], Path(args["out"]), Path(args["cacheDir"]))
     if cmd == "export":
-        return usd_world.export(args["desc"], Path(args["out"]), args.get("form", "dir"), Path(args["cacheDir"]), args.get("rootFile", "scene.usda"))
+        return usd_world.export(args["desc"], Path(args["out"]), args.get("form", "dir"), Path(args["cacheDir"]), args.get("rootFile", "scene.usda"), bool(args.get("clean", False)))
     if cmd == "inspect":
         return usd_world.inspect(args["path"])
     if cmd == "prepare_import":

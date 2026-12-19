@@ -57,9 +57,13 @@ provides:
         /api/export:
             post:
                 description: >-
-                    Write a world as a dimos sim2 scene folder <parentDir>/<name>/ (scene.xml, scene.json, a Python package)
-                    and also save the project. Returns { dir, name, files, bodies, movers } and the clip report: warnings (one PROBLEM line each), clips (the problems: [{ severity, a, b ({ id, key, name, kind, structure }), depth_m, at [x,y,z], message }]), problems and expected (counts)
-                x-when: you want a world as a dimos sim2 scene to run in simulation
+                    Write a world as USD, the scene sim2 loads: format "dir" (default) writes <parentDir>/<name>/scene.usda
+                    plus every layer, mesh and texture it uses (relative paths); format "usdz" writes one package
+                    <parentDir>/<name>.usdz. Spawn points are DimosSpawnAPI prims under <name>/spawns (sim2:
+                    Environment(path, "<name>/spawns/<spawn>")). Returns { path, name, format, files, unresolved } and the
+                    clip report: warnings (one PROBLEM line each), clips (the problems: [{ severity, a, b ({ id, key, name,
+                    kind, structure }), depth_m, at [x,y,z], message }]), problems and expected (counts)
+                x-when: you want a world as a USD scene to run in the sim (sim2) or open in another USD tool
                 requestBody:
                     content:
                         application/json:
@@ -74,7 +78,50 @@ provides:
                                         description: the name of a saved world to export instead of a project
                                     parentDir:
                                         type: string
-                                        description: the folder to write <name>/ into (default ~/dimos_worlds)
+                                        description: the folder to write into (default ~/dimos_worlds)
+                                    format:
+                                        type: string
+                                        description: '"dir" (a folder of USD files, default) or "usdz" (one package)'
+        /api/import-usd:
+            post:
+                description: >-
+                    Bring a USD file (.usda, .usdc, .usdz, .usd) into a saved world: the file and everything it references
+                    are copied into World Builder's data, and each top prim under its default prim (looking inside
+                    Scopes) becomes an item of kind "usd" that can be moved or removed; its materials and physics stay the
+                    file's. Waits for the import (a big scene takes tens of seconds). Returns { import, added: [item id],
+                    items } and the clip report
+                x-when: you want to add someone's USD scene or model (a room, furniture) to a world
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    name:
+                                        type: string
+                                        description: the saved world to add it to
+                                    path:
+                                        type: string
+                                        description: the USD file on this machine (~ allowed)
+        /api/save-as:
+            post:
+                description: >-
+                    Save a saved world to a USD file anywhere: a .usda (its layers, meshes and textures written beside it)
+                    or a .usdz; a folder gets <name>.usda in it. Later saves of the world (from the page or the API) keep
+                    writing there. Refuses to write over a USD file World Builder didn't write. Returns { saved: path }
+                x-when: you want a world saved as a USD file at a place of your choosing, kept up to date
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    name:
+                                        type: string
+                                        description: the saved world's name
+                                    path:
+                                        type: string
+                                        description: a .usda or .usdz path, or a folder (~ allowed)
         /api/library:
             get:
                 description: >-
@@ -92,9 +139,11 @@ provides:
                 description: >-
                     Open a world in World Builder for the user: Desktop opens (or switches to) World Builder showing it, and
                     any World Builder page already open switches to it. Give the name of a saved world, a path on this
-                    machine (a project .json, an export's scene.json, or an export's folder), or a project as JSON. A
-                    project file opened by path keeps saving back to that file. Returns { opened, items, savesTo?, shown,
-                    note? }; shown is false when no Desktop window is open (note says why)
+                    machine (a USD file: .usda, .usdc, .usdz or .usd; a folder holding scene.usda; or an older World
+                    Builder .json, converted), or a project as JSON. A USD world World Builder wrote keeps saving back to
+                    its file; any other USD file opens as a copy whose top prims are items (kind "usd") and whose
+                    DimosSpawnAPI prims are spawn points. Returns { opened, items, savesTo?, shown, note? }; shown is false
+                    when no Desktop window is open (note says why)
                 x-when: you want to show the user a world, or open a world file for them to edit
                 requestBody:
                     content:
@@ -107,10 +156,10 @@ provides:
                                         description: a saved world's name (GET /api/projects lists them)
                                     path:
                                         type: string
-                                        description: a file or export folder on this machine (~ allowed)
+                                        description: a USD file or a folder holding scene.usda on this machine (~ allowed)
                                     project:
                                         type: object
-                                        description: a dim-world-builder.project.v1 project, or an export's scene.json
+                                        description: a dim-world-builder.project.v1 project
                                     show:
                                         type: boolean
                                         description: open World Builder in front of the user (default true); false only switches pages already open
@@ -404,8 +453,8 @@ provides:
         /api/views:
             get:
                 description: >-
-                    A saved world's remembered camera views as { views: [{ key, name, eye, target, fov }] }; each is a MuJoCo
-                    camera named by its key in the export
+                    A saved world's remembered camera views as { views: [{ key, name, eye, target, fov }] }; each is a USD
+                    Camera prim named by its key in the export (<name>/Views/<key>)
                 x-when: you need the camera views remembered for a saved world
                 x-dimos-role: context
                 parameters:
@@ -450,7 +499,7 @@ provides:
                                         description: the view's key
         /api/views/image:
             get:
-                summary: A PNG of the world (as exported, rendered by MuJoCo) seen from a remembered view
+                summary: A PNG of the world (its USD scene, rendered by MuJoCo) seen from a remembered view
                 x-when: you want to see what a world looks like from a remembered view
                 x-dimos-role: view
                 parameters:

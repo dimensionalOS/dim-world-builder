@@ -10,7 +10,7 @@ import {
   stairsShapes,
 } from "./geometry.ts";
 import { usdDescription } from "./usd.ts";
-import { importItems, projectFromInspected, type Inspected } from "./usd_read.ts";
+import { importItems, type Inspected, projectFromInspected } from "./usd_read.ts";
 import { DEFAULT_SPAWN_VOLUME, spawnNames, withSpawnItems } from "./spawns.ts";
 import { moverPose } from "./movers.ts";
 import type { Vec3 } from "./types.ts";
@@ -31,7 +31,8 @@ import { exportAnnotations, withAnnotations } from "./annotations.ts";
 import { cameraLookAt } from "./geometry.ts";
 
 const machine = { assetDirs: {}, texture: (path: string) => `/app/assets/${path}` };
-const describe_ = (project: Parameters<typeof usdDescription>[0]) => usdDescription(project, {}, machine);
+const describe_ = (project: Parameters<typeof usdDescription>[0]) =>
+  usdDescription(project, {}, machine);
 
 describe("rooms", () => {
   it("leaves a gap the door's width in its wall", () => {
@@ -135,7 +136,13 @@ describe("USD description", () => {
   });
   it("turns old spawn points into spawn items, written as spawn prims with a volume", () => {
     const desc = describe_(testCourse());
-    expect(desc.spawns.map((s) => s.name)).toEqual(["wall_lane", "box_lane", "mover_lane", "stairs_lane", "upstairs"]);
+    expect(desc.spawns.map((s) => s.name)).toEqual([
+      "wall_lane",
+      "box_lane",
+      "mover_lane",
+      "stairs_lane",
+      "upstairs",
+    ]);
     expect(desc.spawns[0].volume).toEqual(DEFAULT_SPAWN_VOLUME);
     expect(desc.spawns[0].data.kind).toBe("spawn");
   });
@@ -168,7 +175,14 @@ describe("spawn points", () => {
       project: null,
       items: [],
       spawns: [
-        { name: "main", position: [1, 2, 0], yaw: 0, rotation: [0, 0, 0, 1], volume: { size: [1, 1, 2], offset: [0, 0, 1] }, data: null },
+        {
+          name: "main",
+          position: [1, 2, 0],
+          yaw: 0,
+          rotation: [0, 0, 0, 1],
+          volume: { size: [1, 1, 2], offset: [0, 0, 1] },
+          data: null,
+        },
       ],
       views: [],
       imports: [],
@@ -197,8 +211,28 @@ describe("USD imports", () => {
       correction: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
       hidden: [],
       prims: [
-        { prim: "Geometry/desk", name: "desk", node: "p0", origin: { position: [1, 2, 0] as Vec3, rotation: [0, 0, 0, 1] as [number, number, number, number] }, size: [1, 1, 1] as Vec3, center: [0, 0, 0.5] as Vec3 },
-        { prim: "Geometry/chair", name: "chair", node: "p1", origin: { position: [3, 2, 0] as Vec3, rotation: [0, 0, 0, 1] as [number, number, number, number] }, size: [1, 1, 1] as Vec3, center: [0, 0, 0.5] as Vec3 },
+        {
+          prim: "Geometry/desk",
+          name: "desk",
+          node: "p0",
+          origin: {
+            position: [1, 2, 0] as Vec3,
+            rotation: [0, 0, 0, 1] as [number, number, number, number],
+          },
+          size: [1, 1, 1] as Vec3,
+          center: [0, 0, 0.5] as Vec3,
+        },
+        {
+          prim: "Geometry/chair",
+          name: "chair",
+          node: "p1",
+          origin: {
+            position: [3, 2, 0] as Vec3,
+            rotation: [0, 0, 0, 1] as [number, number, number, number],
+          },
+          size: [1, 1, 1] as Vec3,
+          center: [0, 0, 0.5] as Vec3,
+        },
       ],
     };
     let n = 0;
@@ -211,7 +245,11 @@ describe("USD imports", () => {
     const desc = describe_(project);
     expect(desc.imports).toHaveLength(1);
     expect(desc.imports[0].prims).toEqual(["Geometry/desk", "Geometry/chair"]);
-    expect(desc.imports[0].items.map((i) => [i.prim, i.pos])).toEqual([["Geometry/desk", [5, 2, 0]]]);
+    expect(desc.imports[0].items.map((i) => [i.prim, i.pos])).toEqual([["Geometry/desk", [
+      5,
+      2,
+      0,
+    ]]]);
     // an imported prim is the file's, not a body World Builder writes
     expect(desc.bodies.some((b) => b.item?.kind === "usd")).toBe(false);
   });
@@ -297,7 +335,9 @@ it("a light item exports its light on its body, with no collision", () => {
     }),
   ];
   const lamp = describe_(project).bodies.find((b) => b.item?.kind === "light")!;
-  expect(lamp.lights).toEqual([expect.objectContaining({ type: "spot", angle: 40, shadows: true })]);
+  expect(lamp.lights).toEqual([
+    expect.objectContaining({ type: "spot", angle: 40, shadows: true }),
+  ]);
   expect(lamp.shapes.every((s) => s.role !== "both" && s.role !== "collision")).toBe(true);
 });
 

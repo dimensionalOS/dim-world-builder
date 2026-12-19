@@ -700,7 +700,12 @@ export function bodyObject(
         geo,
         new THREE.MeshBasicMaterial({
           color: own
-            ? new THREE.Color().setRGB(shape.rgba[0], shape.rgba[1], shape.rgba[2], THREE.SRGBColorSpace)
+            ? new THREE.Color().setRGB(
+              shape.rgba[0],
+              shape.rgba[1],
+              shape.rgba[2],
+              THREE.SRGBColorSpace,
+            )
             : style.collisionColor,
           transparent: true,
           opacity: own ? shape.rgba[3] : 0.25,
