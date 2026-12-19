@@ -20,6 +20,8 @@ export function testCourse(): Project {
   const project = emptyProject("nav_test_course");
   const ground = project.floors[0].id;
   project.floors.push({ id: "upper", name: "Upper floor", elevation: 3 });
+  // its own spawn points instead of the new world's default one
+  project.items = project.items.filter((i) => i.kind !== "spawn");
   project.spawns = [
     { name: "wall_lane", floor: ground, position: [0, 0, 0], yaw: 0 },
     { name: "box_lane", floor: ground, position: [0, -6, 0], yaw: 0 },

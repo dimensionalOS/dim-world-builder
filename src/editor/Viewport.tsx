@@ -1507,7 +1507,7 @@ function FloorMarkers() {
   return null;
 }
 
-/** the nav test (mapping path, goals) and the spawn points, drawn over the world */
+/** the labels (the nav test's mapping path and goals among them), drawn over the world (spawn points are items) */
 function NavOverlay() {
   const project = useEditor((s) => s.project);
   const tool = useEditor((s) => s.navTool);
@@ -1516,22 +1516,6 @@ function NavOverlay() {
   useLayer(() => {
     const root = new THREE.Group();
     const lift = (floor: string) => project.floors.find((f) => f.id === floor)?.elevation ?? 0;
-    const spawnColor = themeColor("var(--info)");
-    for (const spawn of project.spawns) {
-      const arrow = new THREE.ArrowHelper(
-        new THREE.Vector3(Math.cos(spawn.yaw), Math.sin(spawn.yaw), 0),
-        new THREE.Vector3(
-          spawn.position[0],
-          spawn.position[1],
-          spawn.position[2] + lift(spawn.floor) + 0.05,
-        ),
-        0.7,
-        spawnColor,
-        0.25,
-        0.18,
-      );
-      root.add(arrow);
-    }
     // the labels: paths dashed, areas outlined (closed, with a faint fill), points as a pin; goals as a flag with
     // their reach ring; the selected one in the accent color
     for (const label of project.annotations ?? []) {

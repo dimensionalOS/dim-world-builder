@@ -7,6 +7,8 @@ import type { Project } from "./types.ts";
 export function clutterYard(): Project {
   const project = emptyProject("clutter_yard");
   const ground = project.floors[0].id;
+  // its own spawn points instead of the new world's default one
+  project.items = project.items.filter((i) => i.kind !== "spawn");
   project.spawns = [{ name: "start", floor: ground, position: [-5, 0, 0], yaw: 0 }];
   // the fixed pieces claim their floor first, so the scatter lands around them
   const footprints = new Footprints();

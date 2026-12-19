@@ -11,6 +11,7 @@ import {
 } from "../world/defaults.ts";
 import type { Object3D } from "three";
 import { scatterClutter } from "../world/scatter.ts";
+import { DEFAULT_SPAWN_VOLUME } from "../world/spawns.ts";
 import type { Item, MeshAsset, PrimitiveParams, Vec3 } from "../world/types.ts";
 
 export interface PaletteEntry {
@@ -179,6 +180,18 @@ export const BUILT_IN: PaletteEntry[] = [
         name: "Light",
         floor,
         position: [at[0], at[1], 2.4],
+      }),
+  },
+  {
+    key: "build:spawn",
+    title: "Spawn point",
+    group: "Builders",
+    icon: "pin",
+    make: (floor, at) =>
+      makeItem("spawn", { volume: DEFAULT_SPAWN_VOLUME }, {
+        name: "spawn",
+        floor,
+        position: onFloor(at),
       }),
   },
   {

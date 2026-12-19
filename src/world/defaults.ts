@@ -1,5 +1,6 @@
 // New items with sensible sizes, and an empty project. Colors are data (the world's paint), not page styling.
 
+import { DEFAULT_SPAWN_VOLUME } from "./spawns.ts";
 import type {
   Floor,
   GrateParams,
@@ -147,8 +148,10 @@ export function emptyProject(name = "untitled_world"): Project {
     format: "dim-world-builder.project.v1",
     name,
     floors: [ground],
-    items: [],
-    spawns: [{ name: "start", floor: ground.id, position: [0, 0, 0], yaw: 0 }],
+    items: [
+      makeItem("spawn", { volume: DEFAULT_SPAWN_VOLUME }, { name: "start", floor: ground.id }),
+    ],
+    spawns: [],
     activeFloor: ground.id,
   };
 }

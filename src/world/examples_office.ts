@@ -777,6 +777,8 @@ export function office555(): Project {
   );
   project.items = items;
   project.activeFloor = ground;
+  // its own spawn points instead of the new world's default one
+  project.items = project.items.filter((i) => i.kind !== "spawn");
   project.spawns = [
     { name: "hall", floor: ground, position: [20, 4, 0], yaw: Math.PI },
     { name: "entrance", floor: ground, position: [1.2, 15.5, 0], yaw: 0 },

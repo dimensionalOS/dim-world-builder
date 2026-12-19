@@ -48,6 +48,27 @@ function loadGlb(url: string): Promise<THREE.Object3D> {
   return promise.then((scene) => scene.clone(true));
 }
 
+const usdScenes = new Map<string, Promise<THREE.Object3D>>();
+
+/** one prim of an imported USD file: a copy of its node in the import's display.glb (loaded once per import) */
+function loadUsdNode(importId: string, node: string): Promise<THREE.Object3D | null> {
+  const url = `files/usd/${encodeURIComponent(importId)}/display.glb`;
+  let promise = usdScenes.get(url);
+  if (!promise) {
+    promise = gltfLoader.loadAsync(url).then((gltf) => gltf.scene);
+    usdScenes.set(url, promise);
+  }
+  return promise.then((scene) => {
+    const found = scene.getObjectByName(node);
+    if (!found) return null;
+    const copy = found.clone(true);
+    copy.position.set(0, 0, 0);
+    copy.quaternion.identity();
+    copy.scale.set(1, 1, 1);
+    return copy;
+  });
+}
+
 function loadObj(url: string): Promise<THREE.Object3D> {
   let promise = objCache.get(url);
   if (!promise) {
@@ -566,6 +587,25 @@ export function bodyObject(
   const loadedVisuals = new Set<string>();
   for (const shape of body.shapes) {
     if (shape.role === "collision" && !style.showCollision) continue;
+    if (shape.usdNode) {
+      const holder = new THREE.Group();
+      holder.scale.set(...shape.usdNode.scale);
+      place(holder, shape);
+      group.add(holder);
+      loadUsdNode(shape.usdNode.import, shape.usdNode.node).then((found) => {
+        if (!found) return;
+        found.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+          }
+        });
+        holder.add(found);
+        if (group.userData.ghosted) ghost(found, true);
+        onLoaded();
+      }).catch(() => {});
+      continue;
+    }
     if (shape.meshFile) {
       const asset = assets[shape.meshFile.asset];
       if (!asset) continue;
@@ -654,12 +694,16 @@ export function bodyObject(
     const geo = geometry(shape);
     if (!geo) continue;
     if (shape.role === "editor") {
+      // a spawn point shows in its own color; other handles in the collision color
+      const own = body.kind === "spawn";
       const handle = new THREE.Mesh(
         geo,
         new THREE.MeshBasicMaterial({
-          color: style.collisionColor,
+          color: own
+            ? new THREE.Color().setRGB(shape.rgba[0], shape.rgba[1], shape.rgba[2], THREE.SRGBColorSpace)
+            : style.collisionColor,
           transparent: true,
-          opacity: 0.25,
+          opacity: own ? shape.rgba[3] : 0.25,
           depthWrite: false,
         }),
       );

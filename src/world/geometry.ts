@@ -42,6 +42,8 @@ export interface Shape {
   size: number[];
   mesh?: InlineMesh;
   meshFile?: { asset: string; file: string; scale: Vec3 };
+  /** a prim of an imported USD file: its node in that import's display.glb (the export overrides the prim instead) */
+  usdNode?: { import: string; node: string; scale: Vec3 };
   /** an image on the shape's +x face (AprilTags): a path under the app's assets, e.g. apriltags/tag36h11_00003.png */
   texture?: string;
   /** a photo on the shape's +x face (image items): the editor draws it, the export never writes it */
@@ -1110,6 +1112,25 @@ export function itemShapes(item: Item, assets: Record<string, MeshAsset>): Shape
           doubleSided: item.params.doubleSided ?? true,
         },
       }];
+    case "spawn": {
+      // editor-only: the volume it accepts (a see-through box) and an arrow along its heading (+x)
+      const { size, offset } = item.params.volume;
+      return [
+        box(offset, size, [0.25, 0.6, 1, 0.12], "editor"),
+        box([0.3, 0, 0.02], [0.6, 0.06, 0.04], [0.25, 0.6, 1, 0.9], "editor"),
+        box([0, 0, 0.01], [0.3, 0.3, 0.02], [0.25, 0.6, 1, 0.9], "editor"),
+      ];
+    }
+    case "usd":
+      return [{
+        type: "mesh",
+        pos: [0, 0, 0],
+        quat: IDENTITY,
+        size: [],
+        usdNode: { import: item.params.import, node: item.params.node, scale: item.scale },
+        rgba: [0.8, 0.8, 0.8, 1],
+        role: "visual",
+      }];
     case "light":
       // a bulb to pick it by in the editor; the light itself is in Body.lights
       return [
@@ -1343,11 +1364,15 @@ export function buildWorld(project: Project, assets: Record<string, MeshAsset>):
       }
     }
   }
-  const spawns = project.spawns.map((s) => ({
-    name: s.name,
-    pos: [s.position[0], s.position[1], s.position[2] + (elevation.get(s.floor) ?? 0)] as Vec3,
-    yaw: s.yaw,
-  }));
+  const spawns = project.items.flatMap((s) =>
+    s.kind === "spawn"
+      ? [{
+        name: s.name,
+        pos: [s.position[0], s.position[1], s.position[2] + (elevation.get(s.floor) ?? 0)] as Vec3,
+        yaw: 2 * Math.atan2(s.rotation[2], s.rotation[3]),
+      }]
+      : []
+  );
   const cameras = (project.views ?? []).map((view) => ({
     name: view.key,
     label: view.name,

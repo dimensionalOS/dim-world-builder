@@ -1,7 +1,5 @@
 import { saveCamera } from "./editor/saved_camera.ts";
 import { Component, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
-import type { Object3D } from "three";
 import * as api from "./api.ts";
 import {
   Button,
@@ -45,6 +43,7 @@ import { layoutCss, Sheet, SidePanel, usePhone } from "./editor/Layout.tsx";
 import {
   addItem,
   duplicateItem,
+  edit,
   getState,
   groupSelection,
   loadProject,
@@ -72,6 +71,7 @@ import {
   useMenu,
 } from "./editor/store.ts";
 import { makeItem } from "./world/defaults.ts";
+import { type ImportMeta, importItems } from "./world/usd_read.ts";
 import { cameraListeners, view } from "./editor/palette.ts";
 
 type Tab = "shapes" | "items" | "builders" | "scene" | "nav" | "views";
@@ -383,6 +383,12 @@ export function App() {
             floor: getState().project.activeFloor,
             position: [view.center[0], view.center[1], 0],
           }));
+        }}
+        onUsd={(id, meta) => {
+          const { project } = getState();
+          const floor = project.floors.find((f) => f.id === project.activeFloor) ?? project.floors[0];
+          const { record, items } = importItems(id, meta, floor.id, floor.elevation, newItemId);
+          edit((p) => ({ ...p, usdImports: [...(p.usdImports ?? []), record], items: [...p.items, ...items] }));
         }}
       />
       <ExportDialog open={exporting} onClose={() => setExporting(false)} />
@@ -845,6 +851,23 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
       setBusy(false);
     }
   };
+  // an uploaded USD file opens as a new world holding it (the backend copies it in as an import)
+  const openUpload = async (file: File) => {
+    setBusy(true);
+    try {
+      let job = await api.usdImportStatus((await api.startUsdImportUpload(file)).job);
+      while (job.state === "running") {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        job = await api.usdImportStatus(job.id);
+      }
+      if (job.state === "failed" || !job.result) throw new Error(job.stage);
+      done(worldFromImport(file.name.replace(/\.[^.]+$/, ""), job.id, job.result.import));
+    } catch (error) {
+      toast({ title: "Open", message: `${file.name}: ${error}`, tone: "danger" });
+    } finally {
+      setBusy(false);
+    }
+  };
   const join = (name: string) => `${listing?.path.replace(/\/$/, "") ?? folder}/${name}`;
   return (
     <Modal
@@ -911,7 +934,7 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
                 />
                 <Button
                   loading={busy}
-                  disabled={!folder.endsWith(".json")}
+                  disabled={!/\.(json|usd|usda|usdc|usdz)$/i.test(folder)}
                   onClick={() => openFile({ path: folder })}
                 >
                   Open path
@@ -920,12 +943,13 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
                 <input
                   ref={upload}
                   type="file"
-                  accept=".json,application/json"
+                  accept=".usd,.usda,.usdc,.usdz,.json,application/json"
                   hidden
                   onChange={async (event) => {
                     const file = event.target.files?.[0];
                     event.target.value = "";
                     if (!file) return;
+                    if (/\.usd[acz]?$/i.test(file.name)) return await openUpload(file);
                     try {
                       await openFile({ project: JSON.parse(await file.text()) });
                     } catch (error) {
@@ -935,8 +959,9 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
                 />
               </div>
               <Text small muted>
-                A project .json (edits keep saving back to it), or an exported world's folder (opens
-                a copy).
+                A USD file (.usda, .usdc, .usdz, .usd) or a folder holding scene.usda. A world World
+                Builder wrote keeps saving back to it; anything else opens as a copy whose top prims
+                are items. Older .json worlds open too (converted to USD).
               </Text>
               {listing?.error && <Text tone="danger">{listing.error}</Text>}
               {listing && !listing.error && (
@@ -949,7 +974,7 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
                           key={d}
                           icon="map"
                           title={d}
-                          subtitle="exported world"
+                          subtitle="USD world"
                           onClick={() => openFile({ path: join(d) })}
                         />
                       )
@@ -1002,14 +1027,14 @@ function SaveMenu({ phone }: { phone: boolean }) {
   );
 }
 
-/** write the world to a .json anywhere; from then on its saves go there too */
+/** write the world anywhere as USD (.usda with its files beside it, or one .usdz); from then on its saves go there too */
 function SaveAsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const name = useEditor((s) => s.project.name);
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
-    const fallback = `~/dimos_worlds/${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_")}.json`;
+    const fallback = `~/dimos_worlds/${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_")}.usda`;
     setPath(fallback);
     api.linkedFiles().then((links) => {
       const linked = links[name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_")];
@@ -1043,20 +1068,53 @@ function SaveAsDialog({ open, onClose }: { open: boolean; onClose: () => void })
         </Button>
       }
     >
-      <Field label="File" hint="a .json path on this machine (a folder: <name>.json in it)">
+      <Field
+        label="File"
+        hint="a .usda (its meshes and layers go beside it) or a .usdz path on this machine (a folder: <name>.usda in it)"
+      >
         <TextInput value={path} onChange={setPath} mono data-testid="save-as-path" />
       </Field>
     </Modal>
   );
 }
 
+/** a new world holding one imported USD file: its prims as items, no ground slab of its own */
+function worldFromImport(name: string, id: string, meta: ImportMeta): Project {
+  const base = emptyProject(packageName(name));
+  const project: Project = {
+    ...base,
+    floors: [{ id: "ground", name: "Ground floor", elevation: 0 }],
+    items: base.items.filter((i) => i.kind !== "spawn"),
+  };
+  const { record, items } = importItems(id, meta, "ground", 0, newItemId);
+  return { ...project, usdImports: [record], items: [...project.items, ...items] };
+}
+
+const newItemId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+
+const isUsd = (name: string) => /\.usd[acz]?$/i.test(name);
+
 function ImportDialog(
-  { open, onClose, onCooked }: {
+  { open, onClose, onCooked, onUsd }: {
     open: boolean;
     onClose: () => void;
     onCooked: (a: MeshAsset) => void;
+    onUsd: (id: string, meta: ImportMeta) => void;
   },
 ) {
+  const [usdPath, setUsdPath] = useState("");
+  const [usdJob, setUsdJob] = useState<api.UsdImportJob | null>(null);
+  useEffect(() => {
+    if (!usdJob || usdJob.state !== "running") return;
+    const timer = setTimeout(() => api.usdImportStatus(usdJob.id).then(setUsdJob), 500);
+    return () => clearTimeout(timer);
+  }, [usdJob]);
+  useEffect(() => {
+    if (usdJob?.state === "done" && usdJob.result) {
+      onUsd(usdJob.id, usdJob.result.import);
+      toast({ title: "Imported", message: `${usdJob.result.import.prims.length} prims`, tone: "ok" });
+    }
+  }, [usdJob?.state]);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [height, setHeight] = useState<number | null>(null);
@@ -1078,16 +1136,38 @@ function ImportDialog(
   }, [job?.state]);
   const close = () => {
     setJob(null);
+    setUsdJob(null);
     setFile(null);
     onClose();
   };
+  const startUsd = async () => {
+    const { job: id } = file && isUsd(file.name)
+      ? await api.startUsdImportUpload(file)
+      : await api.startUsdImportPath(usdPath);
+    setUsdJob({ id, state: "running", stage: "copying and reading the file" });
+  };
+  const usdChosen = (file && isUsd(file.name)) || (!file && usdPath.trim() !== "");
   return (
     <Modal
       open={open}
       onClose={close}
       title="Import a 3D model"
-      footer={job?.state === "done"
+      footer={job?.state === "done" || usdJob?.state === "done"
         ? <Button variant="primary" onClick={close}>Done</Button>
+        : usdChosen
+        ? (
+          <Button
+            variant="primary"
+            icon="download"
+            loading={usdJob?.state === "running"}
+            data-testid="import-usd"
+            onClick={() => startUsd().catch((error) =>
+              toast({ title: "Import", message: String(error), tone: "danger" })
+            )}
+          >
+            Import USD
+          </Button>
+        )
         : (
           <Button
             variant="primary"
@@ -1113,11 +1193,12 @@ function ImportDialog(
         <Text small muted>
           A .glb, .gltf or .obj. Cooking turns it Z-up, sits it on the floor, splits its look by
           color for MuJoCo, and breaks it into convex pieces (CoACD) so the robot collides with its
-          real shape.
+          real shape. A USD file (.usdz, or a .usda/.usdc that references nothing) comes in as it
+          is: each top prim becomes an item, its physics and materials kept.
         </Text>
         <input
           type="file"
-          accept=".glb,.gltf,.obj"
+          accept=".glb,.gltf,.obj,.usd,.usda,.usdc,.usdz"
           data-testid="import-file"
           onChange={(e) => {
             const chosen = e.target.files?.[0] ?? null;
@@ -1125,6 +1206,23 @@ function ImportDialog(
             if (chosen && !name) setName(chosen.name.replace(/\.[^.]+$/, ""));
           }}
         />
+        <Field
+          label="Or a USD file on this machine"
+          hint="a path: the layers, meshes and textures it references come along"
+        >
+          <TextInput
+            value={usdPath}
+            onChange={setUsdPath}
+            mono
+            placeholder="~/scenes/office/scene.usda"
+            data-testid="import-usd-path"
+          />
+        </Field>
+        {usdJob && (
+          <Text small tone={usdJob.state === "failed" ? "danger" : undefined} data-testid="usd-progress">
+            {usdJob.state === "running" ? `${usdJob.stage}…` : usdJob.stage}
+          </Text>
+        )}
         <Field label="Name">
           <TextInput value={name} onChange={setName} data-testid="import-name" />
         </Field>
@@ -1221,36 +1319,15 @@ function useCameraReport() {
   }, []);
 }
 
-/** the world as one GLB (what the editor draws, Z up like the scene), for viewers that want one visual file */
-async function bakeVisual(): Promise<ArrayBuffer | null> {
-  if (!view.worldRoot) return null;
-  // reference photos stay out of the export, as they do out of scene.xml
-  const photos: Object3D[] = [];
-  view.worldRoot.traverse((o) => {
-    if (o.userData.referenceImage && o.visible) photos.push(o);
-  });
-  photos.forEach((o) => (o.visible = false));
-  try {
-    const result = await new GLTFExporter().parseAsync(view.worldRoot, {
-      binary: true,
-      onlyVisible: true,
-    });
-    return result as ArrayBuffer;
-  } finally {
-    photos.forEach((o) => (o.visible = true));
-  }
-}
-
 function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const project = useEditor((s) => s.project);
   const [parent, setParent] = useState("~/dimos_worlds");
+  const [format, setFormat] = useState<"dir" | "usdz">("dir");
   const [listing, setListing] = useState<api.DirListing | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<api.ExportResult | null>(null);
-  const packageName = project.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(
-    /^_+|_+$/g,
-    "",
-  );
+  const name = packageName(project.name);
+  const spawn = project.items.find((i) => i.kind === "spawn")?.name ?? "start";
   useEffect(() => {
     if (open) api.listDirs(parent).then(setListing).catch(() => setListing(null));
   }, [open, parent]);
@@ -1258,14 +1335,16 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
     setResult(null);
     onClose();
   };
-  const run = result
-    ? `dimos --simulation mujoco --transport zenoh --scene-package ${result.dir} run unitree-go2-freewalk`
+  const python = result
+    ? `from pathlib import Path\nfrom dimos.packages.sim2.protocols.scene import Environment\n\n` +
+      `${name.toUpperCase()} = Environment(Path("${result.path}"), "${name}/spawns/${spawn}")\n` +
+      `# a sim2 blueprint on it, e.g. MujocoSim.blueprint(env=${name.toUpperCase()})`
     : "";
   return (
     <Modal
       open={open}
       onClose={close}
-      title="Export for dimos"
+      title="Export as USD"
       size="lg"
       footer={result ? <Button variant="primary" onClick={close}>Done</Button> : (
         <Button
@@ -1276,13 +1355,7 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
           onClick={async () => {
             setBusy(true);
             try {
-              const exported = await api.exportWorld(project, parent);
-              const glb = await bakeVisual().catch(() => null);
-              if (glb) await api.uploadVisual(exported.dir, glb);
-              setResult({
-                ...exported,
-                files: glb ? [...exported.files, "visual.glb"] : exported.files,
-              });
+              setResult(await api.exportWorld(project, parent, format));
             } catch (error) {
               toast({ title: "Export failed", message: String(error), tone: "danger" });
             } finally {
@@ -1290,7 +1363,7 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
             }
           }}
         >
-          Export {packageName || "world"}
+          Export {format === "usdz" ? `${name}.usdz` : `${name}/`}
         </Button>
       )}
     >
@@ -1301,36 +1374,43 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
             data-testid="export-result"
           >
             <Text>
-              Wrote <b>{result.dir}</b>: {result.bodies} bodies, {result.movers} moving,{" "}
-              {result.files.length} files.
+              Wrote <b>{result.path}</b>
+              {result.format === "dir" ? ` and ${result.files.length - 1} files beside it` : ""}.
             </Text>
-            <Field label="Run a simulated Go2 in it">
-              <CodeBlock code={run} language="sh" />
-            </Field>
-            <Field label="Or from Python">
-              <CodeBlock
-                language="py"
-                code={`import sys; sys.path.insert(0, "${
-                  result.dir.replace(/\/[^/]+$/, "")
-                }")\nimport ${result.name}\n${result.name}.check()  # compiles scene.xml with MuJoCo`}
-              />
-            </Field>
-            <List divided>
-              {result.files.filter((f) => !f.startsWith("meshes/")).map((f) => (
-                <ListRow key={f} icon="file" title={f} />
-              ))}
-              <ListRow
-                icon="folder"
-                title="meshes/"
-                subtitle={`${result.files.filter((f) => f.startsWith("meshes/")).length} files`}
-              />
-            </List>
+            {result.unresolved.length > 0 && (
+              <Text tone="danger">Unresolved asset paths: {result.unresolved.join(", ")}</Text>
+            )}
+            {result.format === "dir" && (
+              <Field label="Use it in sim2 (dimos)">
+                <CodeBlock code={python} language="py" />
+              </Field>
+            )}
+            {result.format === "dir" && (
+              <List divided>
+                {result.files.slice(0, 12).map((f) => <ListRow key={f} icon="file" title={f} />)}
+                {result.files.length > 12 && (
+                  <ListRow icon="folder" title={`… ${result.files.length - 12} more`} />
+                )}
+              </List>
+            )}
           </div>
         )
         : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <Field label="Name" hint={`the folder and the Python package: ${packageName}`}>
+            <Field label="Name" hint={`the root prim and the file's name: ${name}`}>
               <TextInput value={project.name} onChange={renameProject} data-testid="export-name" />
+            </Field>
+            <Field label="As">
+              <Segmented
+                size="sm"
+                value={format}
+                items={[
+                  { value: "dir", label: "A folder of USD files" },
+                  { value: "usdz", label: "One .usdz" },
+                ]}
+                onChange={(value: string) => setFormat(value as "dir" | "usdz")}
+                data-testid="export-format"
+              />
             </Field>
             <Field label="Into the folder">
               <TextInput value={parent} onChange={setParent} mono data-testid="export-parent" />
@@ -1358,9 +1438,10 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
               </div>
             )}
             <Text small muted>
-              Writes{" "}
-              {packageName}/ with scene.xml (MuJoCo), scene.json (entities, spawns, movers, plus
-              views and this project), annotations (the nav test), Python modules and meshes/.
+              {format === "dir"
+                ? `Writes ${name}/scene.usda, the layers it references (mesh assets, hills, imported files) and their textures, with relative paths: what sim2 loads.`
+                : `Writes ${name}.usdz: the scene and everything it uses in one package, for other USD tools.`}{" "}
+              Spawn points are DimosSpawnAPI prims under {name}/spawns.
             </Text>
           </div>
         )}

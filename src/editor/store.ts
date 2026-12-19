@@ -1,6 +1,7 @@
 // The editor's state: the project (with undo), the selection, the tool. A tiny external store so the 3D view (outside
 // React's render) and the panels read the same thing.
 
+import { withSpawnItems } from "../world/spawns.ts";
 import { useSyncExternalStore } from "react";
 import { emptyProject, newId, randomHex } from "../world/defaults.ts";
 import type {
@@ -167,7 +168,7 @@ export function redo() {
 
 export function loadProject(loaded: Project) {
   coalesceKey = null;
-  const project = withAnnotations(keyedProject(loaded));
+  const project = withSpawnItems(withAnnotations(keyedProject(loaded)));
   set({
     project,
     selected: null,
@@ -182,7 +183,7 @@ export function loadProject(loaded: Project) {
 /** the open world changed elsewhere (an agent, through the API): take its version as one undoable step, keeping the view and what's still selected */
 export function refreshProject(loaded: Project) {
   coalesceKey = null;
-  const project = withAnnotations(keyedProject(loaded));
+  const project = withSpawnItems(withAnnotations(keyedProject(loaded)));
   const ids = new Set(project.items.map((i) => i.id));
   const selection = state.selection.filter((id) => ids.has(id));
   set({
@@ -479,7 +480,8 @@ export function addLabelPoint(point: Vec3) {
     ...(tags.includes(NAV_MAPPING)
       ? {
         props: {
-          start_spawn: (state.project.spawns[0]?.name ?? "default").toLowerCase().replace(
+          start_spawn: (state.project.items.find((i) => i.kind === "spawn")?.name ?? "default")
+            .toLowerCase().replace(
             /[^a-z0-9]+/g,
             "_",
           ),

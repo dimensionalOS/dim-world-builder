@@ -182,6 +182,41 @@ export interface MeshParams {
   asset: string;
 }
 
+/** a spawn point: the item's pose is the spot (sim2 mounts a robot's root there), its volume what fits */
+export interface SpawnParams {
+  volume: SpawnVolume;
+}
+
+/** a prim of an imported USD file, taken as an item: drawn from the import's display.glb, exported as an override */
+export interface UsdParams {
+  /** the import (Project.usdImports) it comes from */
+  import: string;
+  /** its path under the import's default prim ("Geometry/box_1") */
+  prim: string;
+  /** its node in the import's display.glb (geometry in the item's frame) */
+  node: string;
+  /** its pose when imported, world frame: the item's position/rotation/scale move it from here */
+  origin: { position: Vec3; rotation: Quat };
+  /** its bounding box in its own frame, when imported */
+  size: Vec3;
+  center: Vec3;
+}
+
+/** an imported USD file: a self-contained copy in the app's data, referenced by the world's scene */
+export interface UsdImport {
+  id: string;
+  /** the prim name it gets under the world's root */
+  name: string;
+  /** its root USD file (the copy) */
+  file: string;
+  /** row-major 4x4: its stage frame -> World Builder's (Z up, meters) */
+  correction: number[];
+  /** prims of it World Builder took over (its own items, spawn points...), inactive in the reference */
+  hidden: string[];
+  /** every prim of it that was offered as an item; one with no item now is inactive (deleted) */
+  prims: string[];
+}
+
 export interface MoverPath {
   /** world-frame points (z included); the item rides from one to the next */
   waypoints: Vec3[];
@@ -226,15 +261,28 @@ export type Item =
   | (ItemBase & { kind: "apriltag"; params: AprilTagParams })
   | (ItemBase & { kind: "light"; params: LightParams })
   // lies in the local y-z plane centered on position, facing local +x
-  | (ItemBase & { kind: "image"; params: ImageParams });
+  | (ItemBase & { kind: "image"; params: ImageParams })
+  | (ItemBase & { kind: "usd"; params: UsdParams })
+  // exported as a DimosSpawnAPI prim with its volume as a guide box; nothing to see or collide with in the sim
+  | (ItemBase & { kind: "spawn"; params: SpawnParams });
 
 export type ItemKind = Item["kind"];
 
+/** the box a spawn point accepts, in its own frame: whatever spawns there has to fit inside */
+export interface SpawnVolume {
+  /** full extents, meters */
+  size: Vec3;
+  /** the box's center from the spawn point */
+  offset: Vec3;
+}
+
+/** an older world's spawn point (Project.spawns); loading turns each into an item of kind "spawn" */
 export interface Spawn {
   name: string;
   floor: string;
   position: Vec3;
   yaw: number;
+  volume?: SpawnVolume;
 }
 
 /** a place the navigation stack is asked to reach */
@@ -288,6 +336,7 @@ export interface Project {
   name: string;
   floors: Floor[];
   items: Item[];
+  /** older worlds' spawn points: spawn points are items of kind "spawn" now (world/spawns.ts withSpawnItems) */
   spawns: Spawn[];
   /** the floor the editor adds to */
   activeFloor: string;
@@ -298,6 +347,8 @@ export interface Project {
   /** remembered camera views, for people and agents to look from again (exported as MuJoCo cameras) */
   views?: CameraView[];
   groups?: ItemGroup[];
+  /** USD files brought in, whose prims are items of kind "usd" */
+  usdImports?: UsdImport[];
 }
 
 /** a remembered camera: where it looks from and at; `key` is its readable id and its MuJoCo camera's name */

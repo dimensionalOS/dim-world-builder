@@ -1,0 +1,143 @@
+// A USD file, as cooker/usd_world.py's inspect() reports it -> the editor's project, and an import's prims -> items.
+
+import { emptyProject } from "./defaults.ts";
+import { DEFAULT_SPAWN_VOLUME } from "./spawns.ts";
+import type { CameraView, Item, Project, Quat, SpawnVolume, UsdImport, Vec3 } from "./types.ts";
+
+export interface InspectedItem {
+  item: Item;
+  position: Vec3;
+  rotation: Quat;
+  scale?: Vec3;
+  prim: string;
+}
+
+export interface Inspected {
+  root: string;
+  /** the layer's project data, when World Builder wrote the file */
+  project: Partial<Project> | null;
+  items: InspectedItem[];
+  spawns: {
+    name: string;
+    position: Vec3;
+    yaw: number;
+    rotation: Quat;
+    volume: SpawnVolume | null;
+    /** the spawn item, when World Builder wrote it */
+    data: Partial<Item> | null;
+  }[];
+  views: CameraView[];
+  imports: (UsdImport & { items: InspectedItem[] })[];
+  /** prims (under the default prim) that are none of the above: what to import as items */
+  others: string[];
+  /** prims World Builder took as its own (items, spawn points, imports...) */
+  taken: string[];
+}
+
+/** what prepare_import writes as meta.json */
+export interface ImportMeta {
+  file: string;
+  name: string;
+  source: string;
+  correction: number[];
+  hidden: string[];
+  prims: {
+    prim: string;
+    name: string;
+    node: string;
+    origin: { position: Vec3; rotation: Quat };
+    size: Vec3;
+    center: Vec3;
+  }[];
+}
+
+const lowest = (project: Pick<Project, "floors">) =>
+  [...project.floors].sort((a, b) => a.elevation - b.elevation)[0];
+
+/** the editor's project from a USD file: World Builder's own data where it wrote some, imports kept as they are */
+export function projectFromInspected(
+  inspected: Inspected,
+  name: string,
+  newId: () => string = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12),
+): Project {
+  const base: Project = inspected.project
+    ? { ...emptyProject(name), ...inspected.project, items: [], spawns: [], views: [] } as Project
+    // someone else's scene brings its own floors: no ground slab under it
+    : { ...emptyProject(name), floors: [{ id: "ground", name: "Ground floor", elevation: 0 }], spawns: [] };
+  const elevation = new Map(base.floors.map((f) => [f.id, f.elevation]));
+  const ground = lowest(base)?.id ?? base.activeFloor;
+  const onFloor = (floor: string | undefined, p: Vec3): [string, Vec3] => {
+    const id = floor && elevation.has(floor) ? floor : ground;
+    return [id, [p[0], p[1], p[2] - (elevation.get(id) ?? 0)]];
+  };
+  const placed = ({ item, position, rotation, scale }: InspectedItem): Item => {
+    const [floor, local] = onFloor(item.floor, position);
+    return { ...item, floor, position: local, rotation, ...(scale ? { scale } : {}) } as Item;
+  };
+  const spawns = inspected.spawns.map((spawn): Item => {
+    const data = spawn.data?.kind === "spawn" ? spawn.data : null;
+    const [floor, position] = onFloor(data?.floor, spawn.position);
+    return {
+      id: data?.id ?? newId(),
+      ...(data?.key ? { key: data.key } : {}),
+      kind: "spawn",
+      name: data?.name ?? spawn.name,
+      floor,
+      position,
+      rotation: spawn.rotation,
+      scale: [1, 1, 1],
+      params: { volume: spawn.volume ?? DEFAULT_SPAWN_VOLUME },
+      ...(data?.notes ? { notes: data.notes } : {}),
+    };
+  });
+  const items = [
+    ...inspected.items.map(placed),
+    ...inspected.imports.flatMap((imported) => imported.items.map(placed)),
+    ...spawns,
+  ];
+  const usdImports = inspected.imports.map(({ items: _items, ...imported }) => imported);
+  return {
+    ...base,
+    name,
+    items,
+    spawns: [],
+    ...(inspected.views.length ? { views: inspected.views } : { views: undefined }),
+    ...(usdImports.length ? { usdImports } : { usdImports: undefined }),
+  };
+}
+
+/** an import's record and one item per prim it offers, on a floor */
+export function importItems(
+  id: string,
+  meta: ImportMeta,
+  floor: string,
+  elevation: number,
+  newId: () => string,
+): { record: UsdImport; items: Item[] } {
+  const record: UsdImport = {
+    id,
+    name: meta.name,
+    file: meta.file,
+    correction: meta.correction,
+    hidden: meta.hidden,
+    prims: meta.prims.map((p) => p.prim),
+  };
+  const items = meta.prims.map((p): Item => ({
+    id: newId(),
+    name: p.name,
+    kind: "usd",
+    floor,
+    position: [p.origin.position[0], p.origin.position[1], p.origin.position[2] - elevation],
+    rotation: p.origin.rotation,
+    scale: [1, 1, 1],
+    params: {
+      import: id,
+      prim: p.prim,
+      node: p.node,
+      origin: p.origin,
+      size: p.size,
+      center: p.center,
+    },
+  }));
+  return { record, items };
+}

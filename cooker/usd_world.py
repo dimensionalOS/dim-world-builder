@@ -1,0 +1,1288 @@
+"""World Builder's USD: writing a world as a USD scene sim2 loads, reading any USD back as a world, and packaging.
+
+A world's scene (Z up, meters), with <root> its name:
+
+    /<root>                         Xform, the default prim; its customData keeps nothing, the layer's keeps the project
+      Geometry/<body>               Xform per item (customData dim_world_builder.item = the item) or floor slab
+        <shape>                     Cube / Cylinder / Sphere / Mesh, or an Xform referencing a mesh asset's layer
+      spawns/<spawn>                Xform applying DimosSpawnAPI, its guide Cube child the volume it accepts
+      Views/<view>                  Camera per remembered view
+      <import>                      Xform referencing an imported USD file's default prim; its moved prims carry
+                                    overrides, its deleted ones active = false
+      Materials/, Physics/          display colors and the physics material
+    /PhysicsScene
+
+Collision: a shape with role "both" or "collision" has PhysicsCollisionAPI; a "collision" one is a guide (hidden from
+renders) in MuJoCo geom group 3 (hidden from cameras and lidar); a "visual" one has no collision. Meshes collide as
+their convex hull (MuJoCo's rule), so a hill collides as one convex prism per triangle. A mover is a kinematic rigid
+body welded in place (MuJoCo's USD reader has no mocap); its path is in its customData.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import tempfile
+from typing import Any
+
+import numpy as np
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdUtils, Vt
+
+WB = "dim_world_builder"
+SPAWN_API = "DimosSpawnAPI"
+HIDDEN_GROUP = 3
+USD_SUFFIXES = {".usd", ".usda", ".usdc", ".usdz"}
+FORMAT = "dim-world-builder.usd.v1"
+
+
+# ---------------------------------------------------------------- small helpers
+
+
+def _name(text: str, fallback: str = "prim") -> str:
+    """A valid USD prim name."""
+    out = re.sub(r"[^A-Za-z0-9_]", "_", text or "")
+    if not out:
+        out = fallback
+    if out[0].isdigit():
+        out = f"_{out}"
+    return out
+
+
+def _quat(q: Iterable[float]) -> Gf.Quatf:
+    """[x, y, z, w] -> Gf.Quatf(w, x, y, z)"""
+    x, y, z, w = (float(v) for v in q)
+    return Gf.Quatf(w, Gf.Vec3f(x, y, z))
+
+
+def _quatd(q: Iterable[float]) -> Gf.Quatd:
+    x, y, z, w = (float(v) for v in q)
+    return Gf.Quatd(w, Gf.Vec3d(x, y, z))
+
+
+def _rigid(position: Iterable[float], rotation: Iterable[float]) -> Gf.Matrix4d:
+    """Row-vector matrix (USD's convention): rotate, then translate."""
+    m = Gf.Matrix4d(1.0)
+    m.SetRotateOnly(Gf.Rotation(_quatd(rotation)))
+    m.SetTranslateOnly(Gf.Vec3d(*[float(v) for v in position]))
+    return m
+
+
+def _scale(scale: Iterable[float]) -> Gf.Matrix4d:
+    return Gf.Matrix4d(1.0).SetScale(Gf.Vec3d(*[float(v) for v in scale]))
+
+
+def _decompose(m: Gf.Matrix4d) -> tuple[list[float], list[float], list[float]]:
+    """position, rotation [x, y, z, w], scale of a matrix (shear dropped)."""
+    t = Gf.Transform(m)
+    q = t.GetRotation().GetQuat()
+    imaginary = q.GetImaginary()
+    position = [float(v) for v in t.GetTranslation()]
+    rotation = [float(imaginary[0]), float(imaginary[1]), float(imaginary[2]), float(q.GetReal())]
+    scale = [float(v) for v in t.GetScale()]
+    return position, rotation, scale
+
+
+def _set_pose(xformable: UsdGeom.Xformable, position: Iterable[float], rotation: Iterable[float] | None = None) -> None:
+    xformable.AddTranslateOp(UsdGeom.XformOp.PrecisionDouble).Set(Gf.Vec3d(*[float(v) for v in position]))
+    if rotation is not None and any(abs(float(a) - b) > 1e-12 for a, b in zip(rotation, (0, 0, 0, 1))):
+        xformable.AddOrientOp(UsdGeom.XformOp.PrecisionFloat).Set(_quat(rotation))
+
+
+def _custom(prim: Usd.Prim, key: str, value: Any) -> None:
+    prim.SetCustomDataByKey(f"{WB}:{key}", json.dumps(value, separators=(",", ":")))
+
+
+def _read_custom(prim: Usd.Prim, key: str) -> Any:
+    """A WB value from the prim's customData (strongest opinion), or None."""
+    raw = prim.GetCustomDataByKey(f"{WB}:{key}")
+    if raw is None:
+        return None
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _applies(prim: Usd.Prim, schema: str) -> bool:
+    """Whether the prim applies an API schema, registered with this USD or not."""
+    if schema in prim.GetAppliedSchemas():
+        return True
+    for spec in prim.GetPrimStack():
+        info = spec.GetInfo("apiSchemas") if spec.HasInfo("apiSchemas") else None
+        if info is None:
+            continue
+        if schema in list(info.GetAddedOrExplicitItems()):
+            return True
+    return False
+
+
+def _write_whole(out: Path, write: Any) -> None:
+    """Write through a temporary file next to ``out`` so a reader sees all of it or none."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    handle, partial = tempfile.mkstemp(dir=out.parent, prefix=f".{out.name}.", suffix=out.suffix)
+    os.close(handle)
+    try:
+        write(Path(partial))
+        Path(partial).replace(out)
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
+
+
+# ---------------------------------------------------------------- materials
+
+
+class Materials:
+    """One UsdPreviewSurface per color (and per texture) under <root>/Materials."""
+
+    def __init__(self, stage: Usd.Stage, root: Sdf.Path) -> None:
+        self.stage = stage
+        self.scope = root.AppendChild("Materials")
+        self.made: dict[str, UsdShade.Material] = {}
+
+    def get(self, rgba: Iterable[float], texture: str | None = None) -> UsdShade.Material:
+        r, g, b, a = (float(v) for v in rgba)
+        key = f"{r:.4f}_{g:.4f}_{b:.4f}_{a:.4f}_{texture or ''}"
+        if key in self.made:
+            return self.made[key]
+        UsdGeom.Scope.Define(self.stage, self.scope)
+        digest = hashlib.sha1(key.encode()).hexdigest()[:10]
+        material = UsdShade.Material.Define(self.stage, self.scope.AppendChild(f"m_{digest}"))
+        shader = UsdShade.Shader.Define(self.stage, material.GetPath().AppendChild("PreviewSurface"))
+        shader.CreateIdAttr("UsdPreviewSurface")
+        shader.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.8)
+        shader.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(0.0)
+        if a < 1:
+            shader.CreateInput("opacity", Sdf.ValueTypeNames.Float).Set(a)
+        if texture:
+            reader = UsdShade.Shader.Define(self.stage, material.GetPath().AppendChild("st"))
+            reader.CreateIdAttr("UsdPrimvarReader_float2")
+            reader.CreateInput("varname", Sdf.ValueTypeNames.Token).Set("st")
+            image = UsdShade.Shader.Define(self.stage, material.GetPath().AppendChild("texture"))
+            image.CreateIdAttr("UsdUVTexture")
+            image.CreateInput("file", Sdf.ValueTypeNames.Asset).Set(Sdf.AssetPath(texture))
+            image.CreateInput("st", Sdf.ValueTypeNames.Float2).ConnectToSource(
+                reader.ConnectableAPI(), "result"
+            )
+            image.CreateInput("wrapS", Sdf.ValueTypeNames.Token).Set("clamp")
+            image.CreateInput("wrapT", Sdf.ValueTypeNames.Token).Set("clamp")
+            image.CreateOutput("rgb", Sdf.ValueTypeNames.Float3)
+            shader.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).ConnectToSource(
+                image.ConnectableAPI(), "rgb"
+            )
+        else:
+            shader.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(r, g, b))
+        material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
+        self.made[key] = material
+        return material
+
+
+def _color(gprim: UsdGeom.Gprim, rgba: Iterable[float], materials: Materials | None, texture: str | None = None) -> None:
+    r, g, b, a = (float(v) for v in rgba)
+    gprim.CreateDisplayColorAttr([Gf.Vec3f(r, g, b)])
+    if a < 1:
+        gprim.CreateDisplayOpacityAttr([a])
+    if materials is not None:
+        UsdShade.MaterialBindingAPI.Apply(gprim.GetPrim()).Bind(materials.get(rgba, texture))
+
+
+def _role(prim: Usd.Prim, role: str, convex: bool = False) -> None:
+    """Collision per the shape's role (see the module's doc)."""
+    if role in ("both", "collision"):
+        UsdPhysics.CollisionAPI.Apply(prim)
+        if convex:
+            UsdPhysics.MeshCollisionAPI.Apply(prim).CreateApproximationAttr(UsdPhysics.Tokens.convexHull)
+    if role == "collision":
+        UsdGeom.Imageable(prim).CreatePurposeAttr(UsdGeom.Tokens.guide)
+        prim.AddAppliedSchema("MjcCollisionAPI")
+        prim.CreateAttribute("mjc:group", Sdf.ValueTypeNames.Int, custom=False, variability=Sdf.VariabilityUniform).Set(
+            HIDDEN_GROUP
+        )
+
+
+def _mesh(stage: Usd.Stage, path: Sdf.Path, vertices: list[float], faces: list[float]) -> UsdGeom.Mesh:
+    mesh = UsdGeom.Mesh.Define(stage, path)
+    points = np.asarray(vertices, dtype=np.float64).reshape(-1, 3)
+    indices = np.asarray(faces, dtype=np.int64).reshape(-1)
+    mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(points.astype(np.float32)))
+    mesh.CreateFaceVertexCountsAttr(Vt.IntArray.FromNumpy(np.full(len(indices) // 3, 3, dtype=np.int32)))
+    mesh.CreateFaceVertexIndicesAttr(Vt.IntArray.FromNumpy(indices.astype(np.int32)))
+    mesh.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)
+    if len(points):
+        mesh.CreateExtentAttr([Gf.Vec3f(*points.min(axis=0)), Gf.Vec3f(*points.max(axis=0))])
+    return mesh
+
+
+# ---------------------------------------------------------------- mesh assets (library / cooked imports) as USD layers
+
+
+def _read_obj(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    vertices: list[list[float]] = []
+    faces: list[list[int]] = []
+    for line in path.read_text().splitlines():
+        if line.startswith("v "):
+            vertices.append([float(v) for v in line.split()[1:4]])
+        elif line.startswith("f "):
+            ids = [int(token.split("/")[0]) for token in line.split()[1:]]
+            ids = [i - 1 if i > 0 else len(vertices) + i for i in ids]
+            for k in range(1, len(ids) - 1):
+                faces.append([ids[0], ids[k], ids[k + 1]])
+    return np.asarray(vertices, dtype=np.float64).reshape(-1, 3), np.asarray(faces, dtype=np.int64).reshape(-1, 3)
+
+
+def asset_layer(asset: dict[str, Any], cache_dir: Path) -> Path:
+    """A mesh asset (MeshAsset + its folder ``dir``) as a USD layer of its own: /Asset/<file> per visual and hull."""
+    folder = Path(asset["dir"])
+    digest = hashlib.sha256()
+    digest.update(FORMAT.encode())
+    digest.update(json.dumps({k: asset.get(k) for k in ("id", "visuals", "hulls")}, sort_keys=True).encode())
+    for file in [v["file"] for v in asset.get("visuals", [])] + list(asset.get("hulls", [])):
+        try:
+            digest.update((folder / file).read_bytes())
+        except OSError:
+            pass
+    out = cache_dir / f"{_name(asset['id'])}-{digest.hexdigest()[:12]}" / "asset.usda"
+    if out.exists():
+        return out
+
+    def write(partial: Path) -> None:
+        stage = Usd.Stage.CreateNew(str(partial))
+        UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+        UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+        root = UsdGeom.Xform.Define(stage, "/Asset")
+        stage.SetDefaultPrim(root.GetPrim())
+        materials = Materials(stage, root.GetPath())
+        for visual in asset.get("visuals", []):
+            vertices, faces = _read_obj(folder / visual["file"])
+            mesh = _mesh(stage, root.GetPath().AppendChild(_name(Path(visual["file"]).stem)), vertices.ravel().tolist(), faces.ravel().tolist())
+            _color(mesh, visual.get("rgba", [0.7, 0.7, 0.7, 1]), materials)
+        for hull in asset.get("hulls", []):
+            vertices, faces = _read_obj(folder / hull)
+            mesh = _mesh(stage, root.GetPath().AppendChild(_name(Path(hull).stem)), vertices.ravel().tolist(), faces.ravel().tolist())
+            _role(mesh.GetPrim(), "collision", convex=True)
+        stage.GetRootLayer().Save()
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _write_whole(out, write)
+    return out
+
+
+# ---------------------------------------------------------------- writing a world
+
+
+def _shape(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: Materials, asset_layers: dict[str, Path]) -> None:
+    role = shape.get("role", "both")
+    if role == "editor":
+        return
+    kind = shape["type"]
+    size = [float(v) for v in shape.get("size", [])]
+    rgba = shape.get("rgba", [0.7, 0.7, 0.7, 1])
+    pos, quat = shape.get("pos", [0, 0, 0]), shape.get("quat", [0, 0, 0, 1])
+    if kind == "hfield":
+        holder = UsdGeom.Xform.Define(stage, path)
+        _set_pose(holder, pos, quat)
+        holder.GetPrim().GetReferences().AddReference(str(hfield_layer(shape, asset_layers["__cache__"])))
+        return
+    if kind == "mesh" and shape.get("meshFile"):
+        file = shape["meshFile"]
+        layer = asset_layers.get(file["asset"])
+        if layer is None:
+            return
+        holder = UsdGeom.Xform.Define(stage, path)
+        _set_pose(holder, pos, quat)
+        holder.AddScaleOp().Set(Gf.Vec3f(*[float(v) for v in file.get("scale", [1, 1, 1])]))
+        holder.GetPrim().GetReferences().AddReference(
+            str(layer), Sdf.Path("/Asset").AppendChild(_name(Path(file["file"]).stem))
+        )
+        return
+    if kind == "box":
+        gprim = UsdGeom.Cube.Define(stage, path)
+        gprim.CreateSizeAttr(1.0)
+        _set_pose(gprim, pos, quat)
+        gprim.AddScaleOp().Set(Gf.Vec3f(*[2 * v for v in size[:3]]))
+    elif kind == "cylinder":
+        gprim = UsdGeom.Cylinder.Define(stage, path)
+        gprim.CreateRadiusAttr(size[0])
+        gprim.CreateHeightAttr(2 * size[1])
+        gprim.CreateAxisAttr(UsdGeom.Tokens.z)
+        _set_pose(gprim, pos, quat)
+    elif kind == "sphere":
+        gprim = UsdGeom.Sphere.Define(stage, path)
+        gprim.CreateRadiusAttr(size[0])
+        _set_pose(gprim, pos, quat)
+    elif kind == "ellipsoid":
+        gprim = UsdGeom.Sphere.Define(stage, path)
+        gprim.CreateRadiusAttr(1.0)
+        _set_pose(gprim, pos, quat)
+        gprim.AddScaleOp().Set(Gf.Vec3f(*size[:3]))
+    elif kind == "mesh" and shape.get("mesh"):
+        mesh = shape["mesh"]
+        gprim = _mesh(stage, path, mesh["vertices"], mesh["faces"])
+        _set_pose(gprim, pos, quat)
+        texture = shape.get("textureFile")
+        if texture and mesh.get("texcoords"):
+            st = np.asarray(mesh["texcoords"], dtype=np.float32).reshape(-1, 2).copy()
+            # MuJoCo's v runs down the image, USD's up
+            st[:, 1] = 1 - st[:, 1]
+            primvar = UsdGeom.PrimvarsAPI(gprim).CreatePrimvar("st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex)
+            primvar.Set(Vt.Vec2fArray.FromNumpy(st))
+            _color(gprim, rgba, materials, texture)
+            _role(gprim.GetPrim(), role, convex=True)
+            return
+        _role(gprim.GetPrim(), role, convex=True)
+        _color(gprim, rgba, materials)
+        return
+    else:
+        return
+    _role(gprim.GetPrim(), role)
+    _color(gprim, rgba, materials)
+
+
+def _hfield(stage: Usd.Stage, path: Sdf.Path, shape: dict[str, Any], materials: Materials) -> None:
+    """A height field: a visual grid mesh, and one convex prism per triangle to collide with."""
+    h = shape["hfield"]
+    nrow, ncol = int(h["nrow"]), int(h["ncol"])
+    sx, sy, top, base = (float(v) for v in h["size"])
+    heights = np.asarray(h["elevation"], dtype=np.float64).reshape(nrow, ncol) * top
+    xs = np.linspace(-sx, sx, ncol)
+    # the first row is +y (MuJoCo's order)
+    ys = np.linspace(sy, -sy, nrow)
+    UsdGeom.Xform.Define(stage, path)
+    grid = np.stack(np.meshgrid(xs, ys), axis=-1)
+    points = np.concatenate([grid, heights[..., None]], axis=-1).reshape(-1, 3)
+    triangles = []
+    for r in range(nrow - 1):
+        for c in range(ncol - 1):
+            a, b, d, e = r * ncol + c, r * ncol + c + 1, (r + 1) * ncol + c, (r + 1) * ncol + c + 1
+            # rows run toward -y, so (a, d, b) winds counter-clockwise seen from above
+            triangles.append((a, d, b))
+            triangles.append((b, d, e))
+    tri = np.asarray(triangles, dtype=np.int64)
+    surface = _mesh(stage, path.AppendChild("surface"), points.ravel().tolist(), tri.ravel().tolist())
+    _color(surface, shape.get("rgba", [0.5, 0.6, 0.4, 1]), materials)
+    if shape.get("role", "both") not in ("both", "collision"):
+        return
+    collision = UsdGeom.Scope.Define(stage, path.AppendChild("collision"))
+    collision.CreatePurposeAttr(UsdGeom.Tokens.guide)
+    floor = float(points[:, 2].min()) - max(base, 0.05)
+    # one prism per triangle of a coarser grid (cells about COLLISION_CELL wide): a fine display grid would be
+    # tens of thousands of bodies of collision
+    points, tri = _coarse_grid(heights, sx, sy)
+    prism_faces = [0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5]
+    for k, (a, b, c) in enumerate(tri):
+        corners = points[[a, b, c]]
+        bottom = corners.copy()
+        bottom[:, 2] = floor
+        prism = _mesh(stage, collision.GetPath().AppendChild(f"p{k}"), np.concatenate([bottom, corners]).ravel().tolist(), prism_faces)
+        _role(prism.GetPrim(), "collision", convex=True)
+
+
+def hfield_layer(shape: dict[str, Any], cache_dir: Path) -> Path:
+    """A height field as a layer of its own (/Hill), kept by its content: thousands of collision prisms are written
+    once, not on every save."""
+    key = {k: shape.get(k) for k in ("hfield", "rgba", "role")}
+    digest = hashlib.sha256((FORMAT + json.dumps(key, sort_keys=True)).encode()).hexdigest()[:16]
+    out = Path(cache_dir) / f"hill-{digest}" / "hill.usda"
+    if out.exists():
+        return out
+
+    def write(partial: Path) -> None:
+        stage = Usd.Stage.CreateNew(str(partial))
+        UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+        UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+        root = Sdf.Path("/Hill")
+        _hfield(stage, root, shape, Materials(stage, root))
+        stage.SetDefaultPrim(stage.GetPrimAtPath(root))
+        stage.GetRootLayer().Save()
+
+    _write_whole(out, write)
+    return out
+
+
+COLLISION_CELL = 0.15
+COLLISION_MAX_SIDE = 64
+
+
+def _coarse_grid(heights: np.ndarray, sx: float, sy: float) -> tuple[np.ndarray, np.ndarray]:
+    """The height field resampled (bilinear) to cells about COLLISION_CELL wide, as points and triangles."""
+    nrow, ncol = heights.shape
+    cols = int(min(ncol, COLLISION_MAX_SIDE, max(2, round(2 * sx / COLLISION_CELL) + 1)))
+    rows = int(min(nrow, COLLISION_MAX_SIDE, max(2, round(2 * sy / COLLISION_CELL) + 1)))
+    u = np.linspace(0, ncol - 1, cols)
+    v = np.linspace(0, nrow - 1, rows)
+    c0 = np.clip(np.floor(u).astype(int), 0, ncol - 2)
+    r0 = np.clip(np.floor(v).astype(int), 0, nrow - 2)
+    fu = (u - c0)[None, :]
+    fv = (v - r0)[:, None]
+    h = (
+        heights[r0][:, c0] * (1 - fu) * (1 - fv)
+        + heights[r0][:, c0 + 1] * fu * (1 - fv)
+        + heights[r0 + 1][:, c0] * (1 - fu) * fv
+        + heights[r0 + 1][:, c0 + 1] * fu * fv
+    )
+    xs = np.linspace(-sx, sx, cols)
+    ys = np.linspace(sy, -sy, rows)
+    grid = np.stack(np.meshgrid(xs, ys), axis=-1)
+    points = np.concatenate([grid, h[..., None]], axis=-1).reshape(-1, 3)
+    triangles = []
+    for r in range(rows - 1):
+        for c in range(cols - 1):
+            a, b, d, e = r * cols + c, r * cols + c + 1, (r + 1) * cols + c, (r + 1) * cols + c + 1
+            triangles.append((a, d, b))
+            triangles.append((b, d, e))
+    return points, np.asarray(triangles, dtype=np.int64)
+
+
+def _light(stage: Usd.Stage, path: Sdf.Path, light: dict[str, Any]) -> None:
+    rgb = [float(v) for v in light.get("rgb", [1, 1, 1])]
+    strength = max(rgb) or 1.0
+    color = Gf.Vec3f(*[v / strength for v in rgb])
+    if light.get("type") == "sun":
+        usd_light = UsdLux.DistantLight.Define(stage, path)
+        usd_light.CreateIntensityAttr(2000.0 * strength)
+    else:
+        usd_light = UsdLux.SphereLight.Define(stage, path)
+        usd_light.CreateRadiusAttr(0.05)
+        usd_light.CreateIntensityAttr(5000.0 * strength)
+        if light.get("type") == "spot":
+            UsdLux.ShapingAPI.Apply(usd_light.GetPrim()).CreateShapingConeAngleAttr(float(light.get("angle", 45)))
+    usd_light.CreateColorAttr(color)
+    UsdLux.ShadowAPI.Apply(usd_light.GetPrim()).CreateShadowEnableAttr(bool(light.get("shadows", True)))
+    _custom(usd_light.GetPrim(), "light", light)
+
+
+def _camera(stage: Usd.Stage, path: Sdf.Path, view: dict[str, Any]) -> None:
+    eye = Gf.Vec3d(*[float(v) for v in view["eye"]])
+    target = Gf.Vec3d(*[float(v) for v in view["target"]])
+    back = eye - target
+    back = back.GetNormalized() if back.GetLength() > 1e-9 else Gf.Vec3d(0, -1, 0)
+    up = Gf.Vec3d(0, 0, 1)
+    right = Gf.Cross(up, back)
+    if right.GetLength() < 1e-9:
+        right = Gf.Vec3d(1, 0, 0)
+    right = right.GetNormalized()
+    true_up = Gf.Cross(back, right)
+    m = Gf.Matrix4d(
+        right[0], right[1], right[2], 0,
+        true_up[0], true_up[1], true_up[2], 0,
+        back[0], back[1], back[2], 0,
+        eye[0], eye[1], eye[2], 1,
+    )
+    camera = UsdGeom.Camera.Define(stage, path)
+    camera.AddTransformOp().Set(m)
+    aperture = 24.0
+    fov = math.radians(float(view.get("fov", 50)))
+    camera.CreateVerticalApertureAttr(aperture)
+    camera.CreateHorizontalApertureAttr(aperture * 16 / 9)
+    camera.CreateFocalLengthAttr(aperture / 2 / math.tan(fov / 2))
+    camera.CreateClippingRangeAttr(Gf.Vec2f(0.01, 1000))
+    _custom(camera.GetPrim(), "view", view)
+
+
+def _spawn(stage: Usd.Stage, path: Sdf.Path, spawn: dict[str, Any]) -> None:
+    xform = UsdGeom.Xform.Define(stage, path)
+    if "quat" in spawn:
+        _set_pose(xform, spawn["pos"], spawn["quat"])
+    else:
+        yaw = float(spawn.get("yaw", 0))
+        _set_pose(xform, spawn["pos"], [0, 0, math.sin(yaw / 2), math.cos(yaw / 2)])
+    xform.GetPrim().AddAppliedSchema(SPAWN_API)
+    volume = spawn.get("volume") or {}
+    size = [float(v) for v in volume.get("size", [1, 1, 2])]
+    offset = [float(v) for v in volume.get("offset", [0, 0, size[2] / 2])]
+    cube = UsdGeom.Cube.Define(stage, path.AppendChild("volume"))
+    cube.CreateSizeAttr(1.0)
+    cube.CreatePurposeAttr(UsdGeom.Tokens.guide)
+    cube.AddTranslateOp(UsdGeom.XformOp.PrecisionDouble).Set(Gf.Vec3d(*offset))
+    cube.AddScaleOp().Set(Gf.Vec3f(*size))
+    if spawn.get("data") is not None:
+        _custom(xform.GetPrim(), "spawn", spawn["data"])
+
+
+def write_scene(desc: dict[str, Any], out: Path, cache_dir: Path) -> dict[str, Any]:
+    """Write a world description (src/world/usd.ts) as a USD scene at ``out``; mesh assets become layers in cache_dir."""
+    out = Path(out)
+    asset_layers = {asset_id: asset_layer(asset, cache_dir) for asset_id, asset in desc.get("assets", {}).items()}
+    asset_layers["__cache__"] = Path(cache_dir)
+
+    def write(partial: Path) -> None:
+        stage = Usd.Stage.CreateNew(str(partial))
+        _author_world(stage, desc, asset_layers)
+        stage.GetRootLayer().Save()
+
+    _write_whole(out, write)
+    return {"path": str(out)}
+
+
+def _author_world(stage: Usd.Stage, desc: dict[str, Any], asset_layers: dict[str, Path]) -> None:
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    UsdPhysics.SetStageKilogramsPerUnit(stage, 1.0)
+    root_name = _name(desc.get("root") or "world", "world")
+    root = UsdGeom.Xform.Define(stage, f"/{root_name}")
+    stage.SetDefaultPrim(root.GetPrim())
+    Usd.ModelAPI(root.GetPrim()).SetKind("assembly")
+    layer = stage.GetRootLayer()
+    layer.customLayerData = {
+        WB: json.dumps({"format": FORMAT, "project": desc.get("project", {})}, separators=(",", ":")),
+        "creator": "dim-world-builder",
+    }
+    materials = Materials(stage, root.GetPath())
+
+    scene = UsdPhysics.Scene.Define(stage, "/PhysicsScene")
+    scene.CreateGravityDirectionAttr(Gf.Vec3f(0, 0, -1))
+    scene.CreateGravityMagnitudeAttr(9.81)
+    physics = UsdShade.Material.Define(stage, root.GetPath().AppendPath(Sdf.Path("Physics/PhysicsMaterial")))
+    physics_api = UsdPhysics.MaterialAPI.Apply(physics.GetPrim())
+    physics_api.CreateStaticFrictionAttr(1.0)
+    physics_api.CreateDynamicFrictionAttr(1.0)
+    physics_api.CreateRestitutionAttr(0.0)
+    UsdShade.MaterialBindingAPI.Apply(root.GetPrim()).Bind(
+        physics, UsdShade.Tokens.weakerThanDescendants, "physics"
+    )
+
+    geometry = root.GetPath().AppendChild("Geometry")
+    UsdGeom.Scope.Define(stage, geometry)
+    taken: set[str] = set()
+    for body in desc.get("bodies", []):
+        name = _name(body["name"], "body")
+        while name in taken:
+            name = f"{name}_"
+        taken.add(name)
+        path = geometry.AppendChild(name)
+        xform = UsdGeom.Xform.Define(stage, path)
+        _set_pose(xform, body["pos"], body.get("quat"))
+        prim = xform.GetPrim()
+        if body.get("item") is not None:
+            _custom(prim, "item", body["item"])
+        if body.get("generated"):
+            _custom(prim, "generated", body["generated"])
+        if body.get("mover"):
+            rigid = UsdPhysics.RigidBodyAPI.Apply(prim)
+            rigid.CreateKinematicEnabledAttr(True)
+            weld = UsdPhysics.FixedJoint.Define(stage, path.AppendChild("weld"))
+            weld.CreateBody1Rel().SetTargets([path])
+            _custom(prim, "mover", body["mover"])
+        shape_names: set[str] = set()
+        for index, shape in enumerate(body.get("shapes", [])):
+            shape_name = f"s{index}"
+            if shape.get("meshFile"):
+                shape_name = _name(Path(shape["meshFile"]["file"]).stem)
+            while shape_name in shape_names:
+                shape_name = f"{shape_name}_"
+            shape_names.add(shape_name)
+            _shape(stage, path.AppendChild(shape_name), shape, materials, asset_layers)
+        for index, light in enumerate(body.get("lights") or []):
+            _light(stage, path.AppendChild(f"light{index}" if index else "light"), light)
+
+    if desc.get("spawns"):
+        spawns = root.GetPath().AppendChild("spawns")
+        UsdGeom.Scope.Define(stage, spawns)
+        for spawn in desc["spawns"]:
+            _spawn(stage, spawns.AppendChild(_name(spawn["name"], "spawn")), spawn)
+
+    if desc.get("views"):
+        views = root.GetPath().AppendChild("Views")
+        UsdGeom.Scope.Define(stage, views)
+        for view in desc["views"]:
+            _camera(stage, views.AppendChild(_name(view["key"], "view")), view)
+
+    for imported in desc.get("imports", []):
+        _author_import(stage, root.GetPath(), imported)
+
+
+def _author_import(stage: Usd.Stage, root: Sdf.Path, imported: dict[str, Any]) -> None:
+    """An imported file under the world, referenced; each item prim's move is an override, each removed prim inactive."""
+    path = root.AppendChild(_name(imported["name"], "imported"))
+    holder = UsdGeom.Xform.Define(stage, path)
+    correction = _matrix(imported["correction"]) if imported.get("correction") else Gf.Matrix4d(1.0)
+    if correction != Gf.Matrix4d(1.0):
+        holder.AddTransformOp().Set(correction)
+    holder.GetPrim().GetReferences().AddReference(imported["file"])
+    _custom(holder.GetPrim(), "import", {k: imported.get(k) for k in ("id", "name", "correction", "hidden", "prims")})
+    source = Usd.Stage.Open(imported["file"], Usd.Stage.LoadAll)
+    source_root = source.GetDefaultPrim() or next(iter(source.GetPseudoRoot().GetChildren()), None)
+    kept = {item["prim"]: item for item in imported.get("items", [])}
+    for relative in imported.get("hidden", []) + [p for p in imported.get("prims", []) if p not in kept]:
+        target = stage.OverridePrim(path.AppendPath(Sdf.Path(relative)))
+        target.SetActive(False)
+    for relative, item in kept.items():
+        target_path = path.AppendPath(Sdf.Path(relative))
+        target = stage.GetPrimAtPath(target_path)
+        if not target:
+            continue
+        _custom(target, "usd_item", item["item"])
+        source_prim = source.GetPrimAtPath(source_root.GetPath().AppendPath(Sdf.Path(relative)))
+        if not source_prim:
+            continue
+        cache = UsdGeom.XformCache()
+        original = cache.GetLocalToWorldTransform(source_prim) * correction
+        params = item["item"].get("params", {})
+        origin = params.get("origin", {})
+        m_origin = _rigid(origin.get("position", [0, 0, 0]), origin.get("rotation", [0, 0, 0, 1]))
+        m_item = _scale(item.get("scale", [1, 1, 1])) * _rigid(item["pos"], item["quat"])
+        moved = original * m_origin.GetInverse() * m_item
+        if _close(moved, original):
+            continue
+        parent_world = UsdGeom.XformCache().GetParentToWorldTransform(source_prim) * correction
+        local = moved * parent_world.GetInverse()
+        xformable = UsdGeom.Xformable(target)
+        if not xformable:
+            continue
+        xformable.ClearXformOpOrder()
+        xformable.AddTransformOp(opSuffix="dim_world_builder").Set(local)
+
+
+def _close(a: Gf.Matrix4d, b: Gf.Matrix4d, tolerance: float = 1e-6) -> bool:
+    return all(abs(a[i][j] - b[i][j]) <= tolerance for i in range(4) for j in range(4))
+
+
+# ---------------------------------------------------------------- reading any USD
+
+
+def _stage_correction(stage: Usd.Stage) -> Gf.Matrix4d:
+    """What turns the stage's frame into World Builder's (Z up, meters)."""
+    m = _scale([UsdGeom.GetStageMetersPerUnit(stage)] * 3)
+    if UsdGeom.GetStageUpAxis(stage) == UsdGeom.Tokens.y:
+        # Y up -> Z up: a quarter turn about +x
+        m = m * Gf.Matrix4d(1.0).SetRotate(Gf.Rotation(Gf.Vec3d(1, 0, 0), 90))
+    return m
+
+
+def _has_geometry(prim: Usd.Prim) -> bool:
+    for child in Usd.PrimRange(prim, Usd.TraverseInstanceProxies()):
+        if child.IsA(UsdGeom.Gprim) or child.IsA(UsdGeom.PointInstancer):
+            return True
+    return False
+
+
+def _is_container(prim: Usd.Prim) -> bool:
+    """A grouping prim to look inside rather than take whole: a Scope, or an untyped/Xform prim that only groups."""
+    if prim.IsA(UsdGeom.Scope) or not prim.GetTypeName():
+        return True
+    return False
+
+
+def candidates(root: Usd.Prim) -> Iterator[Usd.Prim]:
+    """The prims of a scene that become items: the default prim's children with geometry, looking inside groups."""
+    for child in root.GetChildren():
+        if not child.IsActive():
+            continue
+        if _read_custom(child, "item") is not None or _read_custom(child, "import") is not None:
+            yield child
+            continue
+        if _read_custom(child, "generated") is not None or _applies(child, SPAWN_API):
+            yield child
+            continue
+        if child.IsA(UsdGeom.Camera) or child.IsA(UsdShade.Material) or child.IsA(UsdPhysics.Scene):
+            continue
+        if _is_container(child):
+            yield from candidates(child)
+            continue
+        if _has_geometry(child):
+            yield child
+
+
+def _bounds(prim: Usd.Prim, frame: Gf.Matrix4d) -> tuple[list[float], list[float]] | None:
+    """The prim's renderable bounds in a frame (``frame`` maps world to it)."""
+    cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render], useExtentsHint=True)
+    box = cache.ComputeWorldBound(prim)
+    if box.GetRange().IsEmpty():
+        return None
+    aligned = Gf.BBox3d(box.GetRange(), box.GetMatrix() * frame).ComputeAlignedRange()
+    return [float(v) for v in aligned.GetMin()], [float(v) for v in aligned.GetMax()]
+
+
+def inspect(path: str) -> dict[str, Any]:
+    """What a USD file holds for World Builder: its project data (if World Builder wrote it), and its prims sorted
+    into World Builder's own items, spawn points, views, imports, and the rest (prims to take as imported items)."""
+    stage = Usd.Stage.Open(str(path), Usd.Stage.LoadAll)
+    root = stage.GetDefaultPrim() or next(iter(stage.GetPseudoRoot().GetChildren()), None)
+    if root is None:
+        raise ValueError(f"{path} has no prims")
+    correction = _stage_correction(stage)
+    raw = stage.GetRootLayer().customLayerData.get(WB)
+    project = None
+    if raw:
+        try:
+            project = json.loads(raw).get("project")
+        except (TypeError, ValueError):
+            project = None
+    cache = UsdGeom.XformCache()
+    out: dict[str, Any] = {
+        "root": root.GetName(),
+        "project": project,
+        "items": [],
+        "spawns": [],
+        "views": [],
+        "imports": [],
+        "others": [],
+        "taken": [],
+    }
+    root_path = root.GetPath()
+
+    def relative(prim: Usd.Prim) -> str:
+        return str(prim.GetPath().MakeRelativePath(root_path))
+
+    for prim in candidates(root):
+        world = cache.GetLocalToWorldTransform(prim) * correction
+        position, rotation, scale = _decompose(world)
+        item = _read_custom(prim, "item")
+        if item is not None:
+            out["items"].append({"item": item, "position": position, "rotation": rotation, "prim": relative(prim)})
+            out["taken"].append(relative(prim))
+            continue
+        if _read_custom(prim, "generated") is not None:
+            out["taken"].append(relative(prim))
+            continue
+        if _applies(prim, SPAWN_API):
+            out["spawns"].append(_read_spawn(prim, world, cache))
+            out["taken"].append(relative(prim))
+            continue
+        imported = _read_custom(prim, "import")
+        if imported is not None:
+            out["imports"].append(_read_import(prim, imported, correction, cache))
+            out["taken"].append(relative(prim))
+            continue
+        out["others"].append(relative(prim))
+    # spawn points not under a candidate (a spawns Scope is a container, so they were met above), views anywhere
+    for prim in Usd.PrimRange(root):
+        if prim.IsA(UsdGeom.Camera):
+            view = _read_custom(prim, "view")
+            if view is not None:
+                out["views"].append(view)
+                out["taken"].append(relative(prim))
+    return out
+
+
+def _read_spawn(prim: Usd.Prim, world: Gf.Matrix4d, cache: UsdGeom.XformCache) -> dict[str, Any]:
+    position, rotation, _ = _decompose(world)
+    x, y, z, w = rotation
+    yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+    volume = None
+    for child in prim.GetChildren():
+        if child.IsA(UsdGeom.Gprim) and UsdGeom.Imageable(child).ComputePurpose() == UsdGeom.Tokens.guide:
+            cache_box = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.guide])
+            box = cache_box.ComputeRelativeBound(child, prim).ComputeAlignedRange()
+            low, high = box.GetMin(), box.GetMax()
+            volume = {
+                "size": [float(high[i] - low[i]) for i in range(3)],
+                "offset": [float((high[i] + low[i]) / 2) for i in range(3)],
+            }
+            break
+    return {
+        "name": prim.GetName(),
+        "position": position,
+        "yaw": yaw,
+        "rotation": rotation,
+        "volume": volume,
+        "data": _read_custom(prim, "spawn"),
+    }
+
+
+def _reference_file(prim: Usd.Prim) -> str | None:
+    for spec in prim.GetPrimStack():
+        references = spec.referenceList
+        for reference in list(references.prependedItems) + list(references.explicitItems) + list(references.appendedItems):
+            if reference.assetPath:
+                return spec.layer.ComputeAbsolutePath(reference.assetPath)
+    return None
+
+
+def _read_import(prim: Usd.Prim, imported: dict[str, Any], correction: Gf.Matrix4d, cache: UsdGeom.XformCache) -> dict[str, Any]:
+    """An import of a World Builder scene: its file, and each of its prims kept as an item with its pose now."""
+    file = _reference_file(prim)
+    source = Usd.Stage.Open(file, Usd.Stage.LoadAll) if file else None
+    source_root = (source.GetDefaultPrim() or next(iter(source.GetPseudoRoot().GetChildren()), None)) if source else None
+    # the import's own correction (its stage -> Z up, meters), then the scene's
+    own = _matrix(imported["correction"]) if imported.get("correction") else Gf.Matrix4d(1.0)
+    own = own * correction
+    items = []
+    for child in Usd.PrimRange(prim):
+        if child == prim:
+            continue
+        item = _read_custom(child, "usd_item")
+        if item is None:
+            continue
+        world = cache.GetLocalToWorldTransform(child) * correction
+        relative = str(child.GetPath().MakeRelativePath(prim.GetPath()))
+        items.append({"item": item, "prim": relative, **_usd_item_pose(item, world, source, source_root, relative, own)})
+    return {**imported, "file": file, "items": items}
+
+
+def _usd_item_pose(item: dict[str, Any], world: Gf.Matrix4d, source: Usd.Stage | None, source_root: Usd.Prim | None, relative: str, own: Gf.Matrix4d) -> dict[str, Any]:
+    """An imported prim's item pose from where the scene has it now: moved = original * origin^-1 * scale * item."""
+    params = item.get("params", {})
+    origin = params.get("origin", {})
+    m_origin = _rigid(origin.get("position", [0, 0, 0]), origin.get("rotation", [0, 0, 0, 1]))
+    original = None
+    if source is not None and source_root is not None:
+        found = source.GetPrimAtPath(source_root.GetPath().AppendPath(Sdf.Path(relative)))
+        if found:
+            original = UsdGeom.XformCache().GetLocalToWorldTransform(found) * own
+    if original is None:
+        return {"position": item.get("position"), "rotation": item.get("rotation"), "scale": item.get("scale")}
+    position, rotation, scale = _decompose(m_origin * original.GetInverse() * world)
+    return {"position": position, "rotation": rotation, "scale": scale}
+
+
+def _flat(m: Gf.Matrix4d) -> list[float]:
+    return [float(m[i][j]) for i in range(4) for j in range(4)]
+
+
+def _matrix(values: Iterable[float]) -> Gf.Matrix4d:
+    v = [float(x) for x in values]
+    return Gf.Matrix4d(*v)
+
+
+# ---------------------------------------------------------------- imports: a copy of a USD file, its item prims, a GLB to draw them
+
+
+def localize(source: str, out_dir: Path) -> Path:
+    """Copy a USD file and everything it depends on into out_dir, paths made relative; returns the new root file."""
+    out_dir = Path(out_dir)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
+    if Path(source).suffix.lower() == ".usdz":
+        target = out_dir / Path(source).name
+        shutil.copyfile(source, target)
+        return target
+    UsdUtils.LocalizeAsset(str(source), str(out_dir))
+    found = out_dir / Path(source).name
+    if not found.exists():
+        candidates_found = sorted(out_dir.glob("*.usd*"))
+        if not candidates_found:
+            raise RuntimeError(f"localizing {source} wrote no USD file into {out_dir}")
+        found = candidates_found[0]
+    return found
+
+
+def prepare_import(source: str, out_dir: Path, hidden: Iterable[str] = (), copy: bool = True) -> dict[str, Any]:
+    """Make an import: a self-contained copy of ``source`` in out_dir, plus display.glb (one node per item prim, in
+    the item's frame) and meta.json: the file, its correction to Z up / meters, and its item prims."""
+    out_dir = Path(out_dir)
+    hidden = set(hidden)
+    root_file = localize(source, out_dir / "usd") if copy else Path(source)
+    stage = Usd.Stage.Open(str(root_file), Usd.Stage.LoadAll)
+    root = stage.GetDefaultPrim() or next(iter(stage.GetPseudoRoot().GetChildren()), None)
+    if root is None:
+        raise ValueError(f"{source} has no prims")
+    correction = _stage_correction(stage)
+    cache = UsdGeom.XformCache()
+    prims = []
+    meshes: list[tuple[str, list[tuple[np.ndarray, np.ndarray, tuple[float, float, float, float]]]]] = []
+    for prim in candidates(root):
+        rel = str(prim.GetPath().MakeRelativePath(root.GetPath()))
+        if rel in hidden or _applies(prim, SPAWN_API) or _read_custom(prim, "generated") is not None:
+            continue
+        if _read_custom(prim, "item") is not None or _read_custom(prim, "import") is not None:
+            continue
+        world = cache.GetLocalToWorldTransform(prim) * correction
+        position, rotation, _ = _decompose(world)
+        origin = _rigid(position, rotation)
+        to_item = origin.GetInverse()
+        parts = list(_triangles(prim, correction, to_item))
+        if not parts:
+            continue
+        node = f"p{len(prims)}"
+        low = np.min([p[0].min(axis=0) for p in parts], axis=0)
+        high = np.max([p[0].max(axis=0) for p in parts], axis=0)
+        prims.append({
+            "prim": rel,
+            "name": prim.GetName(),
+            "node": node,
+            "origin": {"position": position, "rotation": rotation},
+            "size": [float(v) for v in high - low],
+            "center": [float(v) for v in (high + low) / 2],
+        })
+        meshes.append((node, parts))
+    _write_display_glb(out_dir / "display.glb", meshes)
+    meta = {
+        "file": str(root_file),
+        "name": _name(root.GetName(), "imported"),
+        "source": str(source),
+        "correction": _flat(correction),
+        "hidden": sorted(hidden),
+        "prims": prims,
+    }
+    (out_dir / "meta.json").write_text(json.dumps(meta))
+    return meta
+
+
+def _material_color(prim: Usd.Prim) -> tuple[float, float, float, float] | None:
+    material, _ = UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()
+    if not material:
+        return None
+    shader = material.ComputeSurfaceSource()[0]
+    if not shader:
+        return None
+    color = shader.GetInput("diffuseColor") or shader.GetInput("base_color")
+    rgb = None
+    if color:
+        for attribute in color.GetValueProducingAttributes():
+            value = attribute.Get()
+            if value is not None and not isinstance(value, Sdf.AssetPath):
+                try:
+                    rgb = [float(v) for v in value][:3]
+                except TypeError:
+                    rgb = None
+                if rgb is not None and len(rgb) == 3:
+                    break
+                rgb = None
+            elif attribute.GetPrim().IsA(UsdShade.Shader):
+                # a texture: its fallback, else a neutral gray
+                fallback = UsdShade.Shader(attribute.GetPrim()).GetInput("fallback")
+                value = fallback.Get() if fallback else None
+                rgb = [float(v) for v in value][:3] if value is not None else [0.75, 0.75, 0.75]
+                break
+    opacity = shader.GetInput("opacity")
+    alpha = 1.0
+    if opacity:
+        for attribute in opacity.GetValueProducingAttributes():
+            value = attribute.Get()
+            if isinstance(value, (int, float)):
+                alpha = float(value)
+                break
+    if rgb is None:
+        return None
+    return (rgb[0], rgb[1], rgb[2], alpha)
+
+
+def _gprim_color(prim: Usd.Prim) -> tuple[float, float, float, float]:
+    found = _material_color(prim)
+    if found is not None:
+        return found
+    gprim = UsdGeom.Gprim(prim)
+    colors = gprim.GetDisplayColorPrimvar().ComputeFlattened() if gprim else None
+    opacity = gprim.GetDisplayOpacityPrimvar().ComputeFlattened() if gprim else None
+    rgb = [float(v) for v in colors[0]] if colors else [0.7, 0.7, 0.7]
+    alpha = float(opacity[0]) if opacity else 1.0
+    return (rgb[0], rgb[1], rgb[2], alpha)
+
+
+def _triangles(prim: Usd.Prim, correction: Gf.Matrix4d, to_item: Gf.Matrix4d) -> Iterator[tuple[np.ndarray, np.ndarray, tuple[float, float, float, float]]]:
+    """Every renderable gprim under prim as (vertices in the item's frame, triangles, rgba)."""
+    cache = UsdGeom.XformCache()
+    for child in Usd.PrimRange(prim, Usd.TraverseInstanceProxies()):
+        imageable = UsdGeom.Imageable(child)
+        if not imageable:
+            continue
+        if imageable.ComputeVisibility() == UsdGeom.Tokens.invisible:
+            continue
+        if imageable.ComputePurpose() in (UsdGeom.Tokens.guide, UsdGeom.Tokens.proxy):
+            continue
+        if child.IsA(UsdGeom.PointInstancer):
+            yield from _instanced(child, correction, to_item)
+            continue
+        if not child.IsA(UsdGeom.Gprim):
+            continue
+        made = _tessellate(child)
+        if made is None:
+            continue
+        vertices, faces = made
+        world = cache.GetLocalToWorldTransform(child) * correction * to_item
+        yield _transform(vertices, world), faces, _gprim_color(child)
+
+
+def _instanced(instancer_prim: Usd.Prim, correction: Gf.Matrix4d, to_item: Gf.Matrix4d) -> Iterator[tuple[np.ndarray, np.ndarray, tuple[float, float, float, float]]]:
+    instancer = UsdGeom.PointInstancer(instancer_prim)
+    transforms = instancer.ComputeInstanceTransformsAtTime(Usd.TimeCode.Default(), Usd.TimeCode.Default())
+    indices = instancer.GetProtoIndicesAttr().Get() or []
+    prototypes = instancer.GetPrototypesRel().GetTargets()
+    stage = instancer_prim.GetStage()
+    to_world = UsdGeom.XformCache().GetLocalToWorldTransform(instancer_prim) * correction * to_item
+    cache = UsdGeom.XformCache()
+    for instance, proto_index in zip(transforms, indices):
+        proto = stage.GetPrimAtPath(prototypes[int(proto_index)])
+        if not proto:
+            continue
+        proto_frame = cache.GetLocalToWorldTransform(proto).GetInverse()
+        for child in Usd.PrimRange(proto):
+            if not child.IsA(UsdGeom.Gprim):
+                continue
+            made = _tessellate(child)
+            if made is None:
+                continue
+            vertices, faces = made
+            m = cache.GetLocalToWorldTransform(child) * proto_frame * instance * to_world
+            yield _transform(vertices, m), faces, _gprim_color(child)
+
+
+def _transform(vertices: np.ndarray, m: Gf.Matrix4d) -> np.ndarray:
+    matrix = np.array([[m[i][j] for j in range(4)] for i in range(4)])
+    homogeneous = np.concatenate([vertices, np.ones((len(vertices), 1))], axis=1)
+    return (homogeneous @ matrix)[:, :3]
+
+
+def _tessellate(prim: Usd.Prim) -> tuple[np.ndarray, np.ndarray] | None:
+    import trimesh
+
+    if prim.IsA(UsdGeom.Mesh):
+        mesh = UsdGeom.Mesh(prim)
+        points = mesh.GetPointsAttr().Get()
+        counts = mesh.GetFaceVertexCountsAttr().Get()
+        indices = mesh.GetFaceVertexIndicesAttr().Get()
+        if not points or not counts or not indices:
+            return None
+        vertices = np.asarray(points, dtype=np.float64)
+        counts_np = np.asarray(counts, dtype=np.int64)
+        indices_np = np.asarray(indices, dtype=np.int64)
+        if np.all(counts_np == 3):
+            faces = indices_np.reshape(-1, 3)
+        else:
+            faces_list = []
+            start = 0
+            for count in counts_np:
+                ring = indices_np[start:start + count]
+                for k in range(1, count - 1):
+                    faces_list.append((ring[0], ring[k], ring[k + 1]))
+                start += count
+            faces = np.asarray(faces_list, dtype=np.int64).reshape(-1, 3)
+        if mesh.GetOrientationAttr().Get() == UsdGeom.Tokens.leftHanded:
+            faces = faces[:, ::-1]
+        return vertices, faces
+    made = None
+    if prim.IsA(UsdGeom.Cube):
+        size = float(UsdGeom.Cube(prim).GetSizeAttr().Get() or 2.0)
+        made = trimesh.creation.box(extents=[size] * 3)
+    elif prim.IsA(UsdGeom.Sphere):
+        made = trimesh.creation.icosphere(subdivisions=2, radius=float(UsdGeom.Sphere(prim).GetRadiusAttr().Get() or 1.0))
+    elif prim.IsA(UsdGeom.Cylinder):
+        cylinder = UsdGeom.Cylinder(prim)
+        made = trimesh.creation.cylinder(radius=float(cylinder.GetRadiusAttr().Get() or 1.0), height=float(cylinder.GetHeightAttr().Get() or 2.0), sections=24)
+        made.apply_transform(_axis_turn(cylinder.GetAxisAttr().Get()))
+    elif prim.IsA(UsdGeom.Capsule):
+        capsule = UsdGeom.Capsule(prim)
+        made = trimesh.creation.capsule(radius=float(capsule.GetRadiusAttr().Get() or 0.5), height=float(capsule.GetHeightAttr().Get() or 1.0), count=[16, 16])
+        made.apply_transform(_axis_turn(capsule.GetAxisAttr().Get()))
+    elif prim.IsA(UsdGeom.Cone):
+        cone = UsdGeom.Cone(prim)
+        height = float(cone.GetHeightAttr().Get() or 2.0)
+        made = trimesh.creation.cone(radius=float(cone.GetRadiusAttr().Get() or 1.0), height=height, sections=24)
+        made.apply_transform(trimesh.transformations.translation_matrix([0, 0, -height / 2]))
+        made.apply_transform(_axis_turn(cone.GetAxisAttr().Get()))
+    elif prim.IsA(UsdGeom.Plane):
+        plane = UsdGeom.Plane(prim)
+        width = float(plane.GetWidthAttr().Get() or 2.0)
+        length = float(plane.GetLengthAttr().Get() or 2.0)
+        made = trimesh.Trimesh(
+            vertices=[[-width / 2, -length / 2, 0], [width / 2, -length / 2, 0], [width / 2, length / 2, 0], [-width / 2, length / 2, 0]],
+            faces=[[0, 1, 2], [0, 2, 3]],
+            process=False,
+        )
+        made.apply_transform(_axis_turn(plane.GetAxisAttr().Get()))
+    if made is None:
+        return None
+    return np.asarray(made.vertices, dtype=np.float64), np.asarray(made.faces, dtype=np.int64)
+
+
+def _axis_turn(axis: str | None) -> np.ndarray:
+    """trimesh makes its shapes along z; USD's axis attribute may say x or y."""
+    import trimesh
+
+    if axis == "X":
+        return trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0])
+    if axis == "Y":
+        return trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0])
+    return np.eye(4)
+
+
+def _write_display_glb(out: Path, nodes: list[tuple[str, list[tuple[np.ndarray, np.ndarray, tuple[float, float, float, float]]]]]) -> None:
+    """One glTF node per item (named by its node id), one mesh per color under it; Z up like the cooked assets."""
+    import trimesh
+
+    scene = trimesh.Scene()
+    for node, parts in nodes:
+        by_color: dict[tuple[float, float, float, float], list[tuple[np.ndarray, np.ndarray]]] = {}
+        for vertices, faces, rgba in parts:
+            key = tuple(round(float(c), 3) for c in rgba)
+            by_color.setdefault(key, []).append((vertices, faces))  # type: ignore[arg-type]
+        scene.graph.update(frame_to=node, frame_from=scene.graph.base_frame)
+        for k, (rgba, chunks) in enumerate(by_color.items()):
+            offset = 0
+            all_vertices, all_faces = [], []
+            for vertices, faces in chunks:
+                all_vertices.append(vertices)
+                all_faces.append(faces + offset)
+                offset += len(vertices)
+            mesh = trimesh.Trimesh(vertices=np.concatenate(all_vertices), faces=np.concatenate(all_faces), process=False)
+            mesh.visual = trimesh.visual.TextureVisuals(
+                material=trimesh.visual.material.PBRMaterial(
+                    baseColorFactor=[int(round(c * 255)) for c in rgba],
+                    metallicFactor=0.0,
+                    roughnessFactor=0.8,
+                    doubleSided=True,
+                    alphaMode="BLEND" if rgba[3] < 1 else "OPAQUE",
+                )
+            )
+            scene.add_geometry(mesh, geom_name=f"{node}_c{k}", node_name=f"{node}_c{k}", parent_node_name=node)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    data = scene.export(file_type="glb") if nodes else _empty_glb()
+    out.write_bytes(data)
+
+
+def _empty_glb() -> bytes:
+    import struct
+
+    payload = json.dumps({"asset": {"version": "2.0"}, "scenes": [{"nodes": []}], "scene": 0}).encode()
+    payload += b" " * ((4 - len(payload) % 4) % 4)
+    return struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(payload)) + struct.pack("<II", len(payload), 0x4E4F534A) + payload
+
+
+# ---------------------------------------------------------------- exporting: a directory of USD files, or one .usdz
+
+
+def export(desc: dict[str, Any], out: Path, form: str, cache_dir: Path, root_file: str = "scene.usda") -> dict[str, Any]:
+    """Write the world and localize it: ``dir`` -> out/<root_file> + every file it uses (relative paths, written over
+    what's there); ``usdz`` -> one package at out (a .usdz path)."""
+    out = Path(out)
+    with tempfile.TemporaryDirectory(prefix="dwb-export-") as scratch:
+        scene = Path(scratch) / (root_file if form != "usdz" else "scene.usda")
+        write_scene(desc, scene, cache_dir)
+        if form == "usdz":
+            out.parent.mkdir(parents=True, exist_ok=True)
+            flat = Path(scratch) / "localized"
+            UsdUtils.LocalizeAsset(str(scene), str(flat))
+            if out.exists():
+                out.unlink()
+            if not UsdUtils.CreateNewUsdzPackage(Sdf.AssetPath(str(flat / "scene.usda")), str(out)):
+                raise RuntimeError(f"could not write {out}")
+            files = [str(out)]
+        else:
+            out.mkdir(parents=True, exist_ok=True)
+            UsdUtils.LocalizeAsset(str(scene), str(out))
+            files = sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file())
+    written = out / root_file if form != "usdz" else out
+    return {"path": str(written), "files": files, "unresolved": unresolved(str(written))}
+
+
+def unresolved(path: str) -> list[str]:
+    """Asset paths a USD file (and the layers it uses) names but that don't resolve."""
+    layers, assets, missing = UsdUtils.ComputeAllDependencies(Sdf.AssetPath(path))
+    return [str(m) for m in missing]
+
+
+# ---------------------------------------------------------------- the clip check and view images, on a USD scene
+
+
+def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02) -> dict[str, Any]:
+    """Pairs of items whose collision shapes interpenetrate. ``owners``: prim path (of an item's body, or an imported
+    prim) -> {key, name, kind, support}. MuJoCo skips contacts within a body and between bodies fixed to the world, so
+    every owner's geoms move into a body of their own with a free joint; one mj_forward, gravity off, reports contacts."""
+    import mujoco
+    import mujoco._usd  # noqa: F401  (MuJoCo's USD reader)
+
+    spec = mujoco.MjSpec.from_file(str(scene))
+    spec.option.gravity = [0, 0, 0]
+    root = Usd.Stage.Open(str(scene)).GetDefaultPrim().GetPath()
+    # owners name prims under the root with World Builder's names; the scene has them as USD prim names
+    owners = {str(root.AppendPath(Sdf.Path("/".join(_name(part) for part in key.split("/"))))): value for key, value in owners.items()}
+    ordered = sorted(owners, key=len, reverse=True)
+
+    def owner_of(name: str) -> str | None:
+        for path in ordered:
+            if name == path or name.startswith(path + "/"):
+                return path
+        return None
+
+    holders: dict[str, Any] = {}
+    for geom in list(spec.geoms):
+        owner = owner_of(geom.name or "")
+        if owner is None or owners[owner].get("support"):
+            continue
+        body = holders.get(owner)
+        if body is None:
+            body = spec.worldbody.add_body(name=f"clip::{owner}")
+            body.explicitinertial = True
+            body.mass = 1.0
+            body.inertia = [1.0, 1.0, 1.0]
+            body.add_freejoint()
+            holders[owner] = body
+        parent = geom.parent
+        world = _geom_world(spec, geom, parent)
+        copy = body.add_geom()
+        for field in ("type", "size", "contype", "conaffinity", "group", "meshname", "margin", "gap"):
+            try:
+                setattr(copy, field, getattr(geom, field))
+            except Exception:  # noqa: BLE001  (a field this MuJoCo lacks)
+                pass
+        copy.name = f"clip::{geom.name}"
+        copy.pos, copy.quat = world
+        spec.delete(geom)
+    model = spec.compile()
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    pairs: dict[tuple[str, str], dict[str, Any]] = {}
+    for contact in data.contact[: data.ncon]:
+        if contact.dist > -tolerance:
+            continue
+        names = []
+        for geom in (contact.geom1, contact.geom2):
+            body = model.body(int(model.geom_bodyid[geom])).name
+            names.append(body[len("clip::"):] if body.startswith("clip::") else None)
+        if None in names or names[0] == names[1]:
+            continue
+        a, b = sorted(names)  # type: ignore[type-var]
+        depth = round(-float(contact.dist), 3)
+        known = pairs.get((a, b))
+        if known is None or depth > known["depth_m"]:
+            pairs[(a, b)] = {
+                "a": {k: owners[a].get(k) for k in ("key", "name", "kind")},
+                "b": {k: owners[b].get(k) for k in ("key", "name", "kind")},
+                "depth_m": depth,
+                "at": [round(float(v), 3) for v in contact.pos],
+            }
+    found = sorted(pairs.values(), key=lambda clip: -float(clip["depth_m"]))
+    return {"tolerance_m": tolerance, "clips": found}
+
+
+def _geom_world(spec: Any, geom: Any, parent: Any) -> tuple[list[float], list[float]]:
+    """A geom's pose in the world (bodies of static scenes from USD are usually the world body; nested ones add up)."""
+    import mujoco
+
+    pos = np.asarray(geom.pos, dtype=np.float64)
+    quat = np.asarray(geom.quat, dtype=np.float64)
+    body = parent
+    while body is not None and body.name != "world":
+        body_quat = np.asarray(body.quat, dtype=np.float64)
+        rotated = np.zeros(3)
+        mujoco.mju_rotVecQuat(rotated, pos, body_quat)
+        pos = rotated + np.asarray(body.pos, dtype=np.float64)
+        combined = np.zeros(4)
+        mujoco.mju_mulQuat(combined, body_quat, quat)
+        quat = combined
+        body = body.parent
+    return pos.tolist(), quat.tolist()
+
+
+def render_view(scene: str, camera: str, width: int, height: int, out: str) -> dict[str, Any]:
+    """A PNG of one Camera prim of a USD scene, through MuJoCo's renderer."""
+    import mujoco
+    import mujoco._usd  # noqa: F401
+    from PIL import Image
+
+    spec = mujoco.MjSpec.from_file(str(scene))
+    spec.visual.global_.offwidth = max(int(width), 640)
+    spec.visual.global_.offheight = max(int(height), 480)
+    model = spec.compile()
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    found = -1
+    for index in range(model.ncam):
+        name = model.camera(index).name
+        if name == camera or name.endswith("/" + camera):
+            found = index
+            break
+    if found < 0:
+        raise ValueError(f"no camera {camera!r} in {scene}")
+    with mujoco.Renderer(model, int(height), int(width)) as renderer:
+        renderer.update_scene(data, camera=found)
+        Image.fromarray(renderer.render()).save(out)
+    return {"path": out}

@@ -288,6 +288,8 @@ export function playground(library: MeshAsset[], seed = 7): Project {
   );
 
   project.items = items;
+  // its own spawn points instead of the new world's default one
+  project.items = project.items.filter((i) => i.kind !== "spawn");
   project.spawns = [
     { name: "start", floor: ground, position: [-12, -2, 0], yaw: 0 },
     { name: "courtyard", floor: ground, position: [6, 6.5, 0], yaw: Math.PI },

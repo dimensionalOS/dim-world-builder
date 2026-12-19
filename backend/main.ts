@@ -4,10 +4,14 @@
 // /apps/<name> already removed.
 //
 // The API, as dimos.yaml declares it:
-//   POST /api/export                 public: write a project as a dimos world directory (body: { project, parentDir })
+//   POST /api/export                 public: write a world as USD: a folder (scene.usda + assets) or one .usdz
+//                                      (body: { project } | { name }, parentDir?, format?: "dir" | "usdz")
+//   POST /api/import-usd             public: bring a USD file's prims into a saved world as items (body: { name, path })
 //   GET  /api/library                public: every placeable mesh asset (library + cooked imports)
 //   GET  /api/projects               public: saved projects
-//   POST /api/open                   public: open a world in the user's World Builder (body: { name } | { path } | { project })
+//   POST /api/open                   public: open a world in the user's World Builder (body: { name } | { path } | { project });
+//                                      a path is a USD file (.usda/.usdc/.usdz/.usd), a folder holding scene.usda, or an
+//                                      old project .json / export scene.json (converted once)
 //   GET|POST /api/views, POST /api/views/remove   public: a saved world's remembered camera views
 //   GET  /api/views/image?name=&view=&width=&height=   public: a PNG of the world from one view (MuJoCo)
 //   POST /api/check, GET /api/project/clips?name=   public: items whose collision shapes interpenetrate, classified
@@ -22,23 +26,28 @@
 //   POST /api/internal/camera        private: a page reports its view (body: { world, eye, target, fov })
 //   GET|PUT /api/internal/projects/<name>   private: load / autosave one project
 //   GET  /api/internal/linked        private: saved worlds that also save to a file elsewhere ({ name: path })
-//   POST /api/internal/save-as       private: write the project to a .json anywhere; later saves go there too (body: { project, path })
+//   POST /api/internal/save-as       private: write the world anywhere as .usda (+ its files beside it) or .usdz; later
+//                                      saves go there too (body: { project, path })
+//   POST /api/internal/import-usd    private: copy a USD file in as an import (body: { path } or the file's bytes, ?ext=)
+//   GET  /api/internal/import-usd/<job>   private: an import's progress and result (the import + its prims)
 //   POST /api/internal/import?name=&height=  private: upload a .glb/.gltf/.obj; cooks it in the background
 //   GET  /api/internal/import/<job>  private: a cook's progress and result
-//   POST /api/internal/visual?dir=   private: the page's baked visual.glb for an export
-//   GET  /api/internal/dirs?path=    private: folders (and .json files) under a path (the export and open pickers)
+//   GET  /api/internal/dirs?path=    private: folders, USD files (and old .json worlds) under a path (the pickers)
 //   GET  /files/library/<id>/<file>, /files/imports/<id>/<file>   private: mesh files
+//   GET  /files/usd/<import>/display.glb   private: an import's prims to draw
 //   GET  /files/images/<id>.<ext>    private: uploaded reference photos
 
-import { exportProject, packageName } from "./export.ts";
+import { newImportId, newItemId, WorldStore } from "./usd.ts";
+import { type ImportMeta, importItems } from "../src/world/usd_read.ts";
 import type { ImageParams, Item, MeshAsset, Project, Vec3 } from "../src/world/types.ts";
 import { emptyProject } from "../src/world/defaults.ts";
 import { testCourse } from "../src/world/examples.ts";
 import { clutterYard } from "../src/world/examples_clutter.ts";
 import { playground } from "../src/world/examples_playground.ts";
-import { keyedProject, slug } from "../src/world/keys.ts";
+import { keyedProject, packageName, slug } from "../src/world/keys.ts";
 import { mergeEdits } from "../src/world/merge.ts";
 import { classifyClips, type Clip, type RawClip } from "../src/world/clips.ts";
+import { buildWorld } from "../src/world/geometry.ts";
 
 const app = JSON.parse(Deno.env.get("DIMOS_APP") ?? "{}") as {
   name?: string;
@@ -99,6 +108,33 @@ async function assets(): Promise<{ list: MeshAsset[]; dirs: Record<string, strin
   return { list, dirs };
 }
 
+// ── saved worlds: USD files (backend/usd.ts); worlds saved as .json by older versions are converted once ──
+
+const store = new WorldStore({ root, cookerDir, dataDir, projectsDir, uv: uvBinary() }, { assets });
+
+async function migrateJsonWorlds() {
+  const found: string[] = [];
+  try {
+    for await (const entry of Deno.readDir(projectsDir)) {
+      if (entry.isFile && entry.name.endsWith(".json")) found.push(entry.name);
+    }
+  } catch {
+    return;
+  }
+  for (const file of found) {
+    const project = projectIn(await readJson<unknown>(`${projectsDir}/${file}`, null));
+    const name = file.replace(/\.json$/, "");
+    try {
+      if (project && !await store.exists(name)) await store.save({ ...project, name });
+      await Deno.mkdir(`${projectsDir}/.json_backup`, { recursive: true });
+      await Deno.rename(`${projectsDir}/${file}`, `${projectsDir}/.json_backup/${file}`);
+    } catch (error) {
+      console.error(`couldn't convert ${file} to USD: ${error}`);
+    }
+  }
+}
+const migrated = migrateJsonWorlds();
+
 // ── cooking an upload: the app's own Python (cooker/, uv-locked), one job at a time per upload ──
 
 interface CookJob {
@@ -147,7 +183,10 @@ async function cook(job: CookJob, input: string, targetHeight: number | null) {
   const decoder = new TextDecoder();
   const read = async (stream: ReadableStream<Uint8Array>) => {
     let buffer = "";
-    for await (const chunk of stream) {
+    const reader = stream.getReader();
+    while (true) {
+      const { value: chunk, done } = await reader.read();
+      if (done) break;
       buffer += decoder.decode(chunk, { stream: true });
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
@@ -181,7 +220,7 @@ async function cook(job: CookJob, input: string, targetHeight: number | null) {
   }
 }
 
-// ── the clip check: export to a scratch folder, then MuJoCo reports every interpenetrating pair (cooker/check_clips.py) ──
+// ── the clip check: the world's USD, read by MuJoCo, reports every interpenetrating pair (cooker/usd_world.py clips) ──
 
 interface ClipReport {
   tolerance_m?: number;
@@ -202,44 +241,40 @@ const clipSummary = ({ clips, problems, expected, warnings }: ClipReport) => ({
   expected,
 });
 
-async function clipCheck(project: Project, tolerance = 0.02): Promise<ClipReport> {
-  const parent = `${dataDir}/checks/${crypto.randomUUID()}`;
-  try {
-    const { list, dirs } = await assets();
-    const result = await exportProject(
-      project,
-      Object.fromEntries(list.map((a) => [a.id, a])),
-      dirs,
-      parent,
-    );
-    const output = await new Deno.Command(uvBinary(), {
-      args: [
-        "run",
-        "--frozen",
-        "--project",
-        cookerDir,
-        "python",
-        `${cookerDir}/check_clips.py`,
-        `${result.dir}/scene.xml`,
-        String(tolerance),
-      ],
-      stdout: "piped",
-      stderr: "piped",
-      env: { UV_PROJECT_ENVIRONMENT: `${dataDir}/cooker-venv` },
-    }).output();
-    if (!output.success) {
-      const detail = new TextDecoder().decode(output.stderr).trim().split("\n").slice(-3).join(" ");
-      return {
-        clips: [],
-        problems: 0,
-        expected: 0,
-        warnings: [`the clip check failed: ${detail}`],
-      };
+// what things stand on, not things that can clip: floor slabs, and hills (items sit at floor height, so their base dips
+// into rising terrain, like a planted tree)
+const SUPPORT_KINDS = new Set(["slab", "hill"]);
+
+/** the prims (under the world's root) whose collision shapes are each one item's, for the clip check */
+function clipOwners(project: Project, assetsById: Record<string, MeshAsset>) {
+  const owners: Record<string, { key: string; name: string; kind: string | null; support?: boolean }> = {};
+  const keyed = keyedProject(project);
+  const imports = new Map((keyed.usdImports ?? []).map((i) => [i.id, i]));
+  for (const body of buildWorld(keyed, assetsById).bodies) {
+    const item = keyed.items.find((i) => i.id === body.itemId);
+    if (item?.kind === "usd") {
+      const imported = imports.get(item.params.import);
+      if (imported) {
+        owners[`${imported.name}/${item.params.prim}`] = { key: body.name, name: body.label, kind: "usd" };
+      }
+      continue;
     }
-    const raw = JSON.parse(new TextDecoder().decode(output.stdout)) as {
-      tolerance_m: number;
-      clips: RawClip[];
+    owners[`Geometry/${body.name}`] = {
+      key: body.name,
+      name: body.label,
+      kind: body.kind,
+      ...(SUPPORT_KINDS.has(body.kind) ? { support: true } : {}),
     };
+  }
+  return owners;
+}
+
+async function clipCheck(project: Project, tolerance = 0.02): Promise<ClipReport> {
+  try {
+    const { list } = await assets();
+    const owners = clipOwners(project, Object.fromEntries(list.map((a) => [a.id, a])));
+    const raw = await store.scratch(project, (scene) =>
+      store.worker.request<{ tolerance_m: number; clips: RawClip[] }>("clips", { scene, owners, tolerance }));
     const clips = classifyClips(project, raw.clips);
     const problems = clips.filter((c) => c.severity === "problem");
     return {
@@ -249,8 +284,13 @@ async function clipCheck(project: Project, tolerance = 0.02): Promise<ClipReport
       expected: clips.length - problems.length,
       warnings: problems.map((c) => c.message),
     };
-  } finally {
-    await Deno.remove(parent, { recursive: true }).catch(() => {});
+  } catch (error) {
+    return {
+      clips: [],
+      problems: 0,
+      expected: 0,
+      warnings: [`the clip check failed: ${(error as Error).message ?? error}`],
+    };
   }
 }
 
@@ -258,17 +298,27 @@ async function clipCheck(project: Project, tolerance = 0.02): Promise<ClipReport
 
 const safeName = (name: string) => packageName(decodeURIComponent(name));
 
-/** save a world; `api` saves (agents) are also pushed to the open pages, which show them live */
-async function saveProject(unkeyed: Project, source: Source = "api") {
+/** save a world (as USD); `api` saves (agents) are also pushed to the open pages, which show them live */
+async function saveProject(unkeyed: Project, source: Source = "api", linked = true) {
   const project = keyedProject(unkeyed);
   const name = packageName(project.name);
-  const file = `${projectsDir}/${name}.json`;
-  const text = JSON.stringify(project, null, 2);
-  await Deno.mkdir(projectsDir, { recursive: true });
-  const before = await Deno.readTextFile(file).catch(() => null);
-  await Deno.writeTextFile(file, text);
-  await remember(name, text, source, before);
+  const previous = await store.load(name);
+  const before = previous ? JSON.stringify(previous, null, 2) : null;
+  const file = await store.save(project);
+  await remember(name, JSON.stringify(project, null, 2), source, before);
+  if (linked) await saveLinked(name, project);
   if (source !== "page") await tellPages("changed", { name });
+  return file;
+}
+
+/** a world opened from (or saved as) a file elsewhere keeps writing there: a .usdz, or a .usda with its files beside it */
+async function saveLinked(name: string, project: Project): Promise<string | null> {
+  const linked = (await linkedFiles())[name];
+  if (!linked || !/\.usd[az]?$/i.test(linked)) return null;
+  const dir = linked.replace(/\/[^/]*$/, "");
+  const file = linked.slice(dir.length + 1);
+  await store.export(project, linked.toLowerCase().endsWith(".usdz") ? linked : dir, linked.toLowerCase().endsWith(".usdz") ? "usdz" : "dir", file);
+  return linked;
 }
 
 // ── live pages: Desktop relays an event to every open World Builder page (dimos-react's useBackendEvents) ──
@@ -282,7 +332,8 @@ async function tellPages(topic: string, body: unknown): Promise<boolean> {
   }).then(async (r) => (await r.body?.cancel(), r.ok)).catch(() => false);
 }
 
-// ── history: the last saved versions of each world, to see and revert changes (an agent's or the page's) ──
+// ── history: the last saved versions of each world, to see and revert changes (an agent's or the page's); kept as
+// project JSON (the editor's own record of its versions; the world itself is its scene.usda) ──
 
 type Source = "api" | "page" | "undo";
 const HISTORY_KEEP = 50;
@@ -320,13 +371,15 @@ async function remember(name: string, text: string, source: Source, before: stri
   }
 }
 
-// ── opening a world from anywhere: a project .json, an export's scene.json, or an export's folder ──
+// ── opening a world from anywhere: a USD file, a folder holding scene.usda, or an old project .json / scene.json ──
 
-// a project opened from a file keeps saving to that file too: saved name -> its path
+// a world opened from (or saved as) a file keeps saving to that file too: saved name -> its path
 const linksFile = `${dataDir}/linked_files.json`;
 const linkedFiles = () => readJson<Record<string, string>>(linksFile, {});
 
-/** the editor's project inside some JSON: a project itself, or an export's scene.json (extensions.dim_world_builder) */
+const USD_FILE = /\.(usd|usda|usdc|usdz)$/i;
+
+/** the editor's project inside some JSON: an old project file, or an old export's scene.json (extensions.dim_world_builder) */
 function projectIn(value: unknown): Project | null {
   const candidate = value as {
     format?: string;
@@ -339,32 +392,31 @@ function projectIn(value: unknown): Project | null {
   return project?.format === "dim-world-builder.project.v1" ? project : null;
 }
 
-/** read a world from a path; `linkable` is the file to keep saving into (a plain project file) */
+/** read a world from a path; `linkable` is the file to keep saving into (a USD world World Builder wrote) */
 async function projectFromPath(
   given: string,
 ): Promise<{ project: Project; linkable: string | null }> {
   let path = given.replace(/^~(?=$|\/)/, home);
   if ((await Deno.stat(path)).isDirectory) {
-    const inside = [`${path}/scene.json`, `${path}/world.project.json`];
+    const inside = [`${path}/scene.usda`, `${path}/scene.usdc`, `${path}/scene.usd`, `${path}/scene.json`];
     const found = (await Promise.all(inside.map((f) => Deno.stat(f).then(() => f, () => null))))
       .find(Boolean);
-    if (!found) {
-      throw new Error(`${path} has no scene.json (not a World Builder export)`);
-    }
+    if (!found) throw new Error(`${path} has no scene.usda (not a USD world folder)`);
     path = found;
   }
-  const contents = JSON.parse(await Deno.readTextFile(path));
-  const project = projectIn(contents);
-  if (!project) {
-    throw new Error(
-      `${path} isn't a World Builder project or an export's scene.json`,
-    );
+  if (USD_FILE.test(path)) {
+    const real = await Deno.realPath(path);
+    const stem = real.split("/").pop()!.replace(USD_FILE, "");
+    const folder = real.split("/").slice(-2, -1)[0] ?? "world";
+    const { project, ours } = await store.read(real, packageName(stem === "scene" ? folder : stem));
+    return { project, linkable: ours ? real : null };
   }
-  // an export's scene.json is the export's, not the editor's: open a copy (export again to update it)
-  return {
-    project,
-    linkable: project === contents ? await Deno.realPath(path) : null,
-  };
+  // an old JSON world: converted (saved as USD from here on), not linked
+  const project = projectIn(JSON.parse(await Deno.readTextFile(path)));
+  if (!project) {
+    throw new Error(`${path} isn't a USD file, a USD world folder, or an old World Builder .json`);
+  }
+  return { project, linkable: null };
 }
 
 /** save an opened world among the saved ones without clobbering a different saved world of the same name */
@@ -375,10 +427,7 @@ async function adopt(project: Project, source: string | null): Promise<string> {
   let free = false;
   const same = JSON.stringify(keyedProject({ ...project, name: base }));
   for (let n = 2;; n++) {
-    const saved = await readJson<Project | null>(
-      `${projectsDir}/${name}.json`,
-      null,
-    );
+    const saved = await store.load(name);
     // free, this same file opened again, or a world identical to it (an export of a saved world): reuse the name
     free = !saved;
     if (
@@ -388,11 +437,54 @@ async function adopt(project: Project, source: string | null): Promise<string> {
     name = `${base}_${n}`;
   }
   project.name = name;
-  await saveProject(project);
   if (source) links[name] = source;
-  else if (free) delete links[name]; // a stale link of a deleted world
+  else delete links[name]; // a stale link of a deleted world, or one opened as a copy
   await Deno.writeTextFile(linksFile, JSON.stringify(links, null, 2));
+  void free;
+  // the file it came from isn't written back until the world changes
+  await saveProject(project, "api", false);
   return name;
+}
+
+// ── importing USD files: a copy in the app's data, its prims offered as items (a big scene takes a while) ──
+
+interface UsdImportJob {
+  id: string;
+  state: "running" | "done" | "failed";
+  stage: string;
+  result?: { import: ImportMeta & { id: string }; };
+}
+const usdJobs = new Map<string, UsdImportJob>();
+
+function startUsdImport(source: string, name: string, cleanup?: string): UsdImportJob {
+  const id = newImportId(name);
+  const job: UsdImportJob = { id, state: "running", stage: "copying and reading the file" };
+  usdJobs.set(id, job);
+  store.prepareImport(id, source).then((meta) => {
+    job.result = { import: { ...meta, id } };
+    job.state = "done";
+    job.stage = `${meta.prims.length} prims`;
+  }).catch((error) => {
+    job.state = "failed";
+    job.stage = (error as Error).message ?? String(error);
+  }).finally(() => {
+    if (cleanup) Deno.remove(cleanup, { recursive: true }).catch(() => {});
+  });
+  return job;
+}
+
+/** the import's prims as items of a world, on its active floor */
+function withImport(project: Project, id: string, meta: ImportMeta): { project: Project; added: string[] } {
+  const floor = project.floors.find((f) => f.id === project.activeFloor) ?? project.floors[0];
+  const { record, items } = importItems(id, meta, floor.id, floor.elevation, newItemId);
+  return {
+    project: {
+      ...project,
+      usdImports: [...(project.usdImports ?? []), record],
+      items: [...project.items, ...items],
+    },
+    added: items.map((i) => i.id),
+  };
 }
 
 /** show a saved world to the user: open World Builder at it (Desktop's window) and switch any page already open */
@@ -441,9 +533,7 @@ let camera:
 
 /** the selected items as the page has them (unsaved edits included), else as saved */
 async function selectedItems() {
-  const saved = selection.world
-    ? await readJson<Project | null>(`${projectsDir}/${safeName(selection.world)}.json`, null)
-    : null;
+  const saved = selection.world ? await store.load(safeName(selection.world)) : null;
   return selection.ids.flatMap((id) => {
     const item = selection.items.find((i) => i.id === id) ?? saved?.items.find((i) => i.id === id);
     if (!item) return [];
@@ -486,27 +576,20 @@ function completeItem(item: Partial<Item>, floor: string): Item {
 }
 
 async function api(request: Request, url: URL): Promise<Response | null> {
+  await migrated;
   const path = url.pathname;
   const route = `${request.method} ${path}`;
   if (route === "GET /api/library") {
     return json((await assets()).list);
   }
   if (route === "GET /api/projects") {
-    const names: string[] = [];
-    try {
-      for await (const entry of Deno.readDir(projectsDir)) {
-        if (entry.name.endsWith(".json")) names.push(entry.name.replace(/\.json$/, ""));
-      }
-    } catch {
-      // none yet
-    }
-    return json({ projects: names.sort() });
+    return json({ projects: await store.names() });
   }
   if (path.startsWith("/api/internal/projects/")) {
-    const file = `${projectsDir}/${safeName(path.slice("/api/internal/projects/".length))}.json`;
+    const file = store.file(safeName(path.slice("/api/internal/projects/".length)));
     if (request.method === "GET") {
       const name = safeName(path.slice("/api/internal/projects/".length));
-      const project = await readJson<Project | null>(file, null);
+      const project = await store.load(name);
       if (!project) return json({ error: "no such project" }, 404);
       // the version the page edits from, sent back with its saves
       const response = json(project);
@@ -527,7 +610,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
         const baseProject = baseVersion && (base || baseVersion.endsWith("_before"))
           ? await readJson<Project | null>(`${historyDir(name)}/${baseVersion}.json`, null)
           : null;
-        const current = await readJson<Project | null>(file, null);
+        const current = await store.load(name);
         if (!current || (!baseProject && (base || latest.source !== "page"))) {
           return json({
             error: `${name} changed since this page loaded it (${latest.source}, ${latest.at})`,
@@ -540,13 +623,15 @@ async function api(request: Request, url: URL): Promise<Response | null> {
           merged = true;
         }
       }
-      const text = JSON.stringify(project, null, 2);
-      await Deno.mkdir(projectsDir, { recursive: true });
-      const before = await Deno.readTextFile(file).catch(() => null);
-      await Deno.writeTextFile(file, text);
-      await remember(name, text, "page", before);
-      const linked = (await linkedFiles())[name];
-      if (linked) await Deno.writeTextFile(linked, text);
+      const previous = await store.load(name);
+      await store.save({ ...project, name });
+      await remember(
+        name,
+        JSON.stringify(keyedProject({ ...project, name }), null, 2),
+        "page",
+        previous ? JSON.stringify(previous, null, 2) : null,
+      );
+      const linked = await saveLinked(name, keyedProject({ ...project, name }));
       // other pages showing it take the merge too
       if (merged) await tellPages("changed", { name });
       return json({
@@ -581,7 +666,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
         name = await adopt(project, null);
       } else {
         name = safeName(body.name ?? "");
-        await Deno.stat(`${projectsDir}/${name}.json`);
+        if (!await store.exists(name)) throw new Deno.errors.NotFound(name);
       }
     } catch (error) {
       return json({
@@ -590,10 +675,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
           : (error as Error).message ?? String(error),
       }, 404);
     }
-    const project = await readJson<Project | null>(
-      `${projectsDir}/${name}.json`,
-      null,
-    );
+    const project = await store.load(name);
     return json({
       opened: name,
       items: project?.items.length ?? 0,
@@ -602,10 +684,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     });
   }
   if (route === "GET /api/project") {
-    const project = await readJson<Project | null>(
-      `${projectsDir}/${safeName(url.searchParams.get("name") ?? "")}.json`,
-      null,
-    );
+    const project = await store.load(safeName(url.searchParams.get("name") ?? ""));
     return project ? json(project) : json({ error: "no such project" }, 404);
   }
   if (route === "POST /api/project") {
@@ -625,8 +704,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
   if (route === "POST /api/project/items") {
     // add items (each a partial item: kind, params, name, position, ...) to a saved project
     const { name, items } = await request.json() as { name: string; items: Partial<Item>[] };
-    const file = `${projectsDir}/${safeName(name)}.json`;
-    const project = await readJson<Project | null>(file, null);
+    const project = await store.load(safeName(name));
     if (!project) return json({ error: `no project ${name}` }, 404);
     const problem = (items ?? []).map(imageProblem).find(Boolean);
     if (problem) return json({ error: problem }, 400);
@@ -642,8 +720,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
   if (route === "PATCH /api/project/items") {
     // change items by id (or key): the fields given replace the item's; params merge into its params
     const { name, items } = await request.json() as { name: string; items: Partial<Item>[] };
-    const file = `${projectsDir}/${safeName(name ?? "")}.json`;
-    const project = await readJson<Project | null>(file, null);
+    const project = await store.load(safeName(name ?? ""));
     if (!project) return json({ error: `no project ${name}` }, 404);
     const missing: string[] = [];
     let updated = 0;
@@ -674,8 +751,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
   }
   if (route === "DELETE /api/project/items") {
     const { name, ids } = await request.json() as { name: string; ids: string[] };
-    const file = `${projectsDir}/${safeName(name ?? "")}.json`;
-    const project = await readJson<Project | null>(file, null);
+    const project = await store.load(safeName(name ?? ""));
     if (!project) return json({ error: `no project ${name}` }, 404);
     const gone = new Set(ids ?? []);
     const before = project.items.length;
@@ -741,29 +817,43 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     });
   }
   if (route === "POST /api/export") {
-    const body = await request.json() as { project?: Project; name?: string; parentDir?: string };
-    const project = body.project ??
-      await readJson<Project | null>(`${projectsDir}/${safeName(body.name ?? "")}.json`, null);
+    const body = await request.json() as {
+      project?: Project;
+      name?: string;
+      parentDir?: string;
+      format?: "dir" | "usdz";
+    };
+    const project = body.project ?? await store.load(safeName(body.name ?? ""));
     if (!project) return json({ error: "give { project } or the { name } of a saved one" }, 400);
-    const parentDir = body.parentDir;
-    const parent = (parentDir || `${home}/dimos_worlds`).replace(/^~(?=$|\/)/, home);
-    const { list, dirs } = await assets();
-    const result = await exportProject(
-      project,
-      Object.fromEntries(list.map((a) => [a.id, a])),
-      dirs,
-      parent,
-    );
-    await Deno.mkdir(projectsDir, { recursive: true });
-    await Deno.writeTextFile(
-      `${projectsDir}/${result.name}.json`,
-      JSON.stringify(project, null, 2),
-    );
-    return json({ ...result, ...clipSummary(await clipCheck(project)) });
+    const format = body.format === "usdz" ? "usdz" : "dir";
+    const parent = (body.parentDir || `${home}/dimos_worlds`).replace(/^~(?=$|\/)/, home);
+    const name = packageName(project.name);
+    const out = format === "usdz" ? `${parent}/${name}.usdz` : `${parent}/${name}`;
+    const result = await store.export(project, out, format);
+    if (body.project) await saveProject(project, "page");
+    return json({ ...result, name, format, ...clipSummary(await clipCheck(project)) });
+  }
+  if (route === "POST /api/import-usd") {
+    // a saved world gets a USD file's prims as items (waits for the import: a big scene takes tens of seconds)
+    const body = await request.json() as { name?: string; path?: string };
+    const project = await store.load(safeName(body.name ?? ""));
+    if (!project) return json({ error: `no project ${body.name}` }, 404);
+    if (!body.path) return json({ error: "give { name, path } (a .usda/.usdc/.usdz/.usd file)" }, 400);
+    const source = body.path.replace(/^~(?=$|\/)/, home);
+    const id = newImportId(source.split("/").pop()!.replace(USD_FILE, ""));
+    let meta: ImportMeta;
+    try {
+      meta = await store.prepareImport(id, source);
+    } catch (error) {
+      return json({ error: (error as Error).message }, 400);
+    }
+    const { project: next, added } = withImport(project, id, meta);
+    await saveProject(next);
+    return json({ import: id, added, items: next.items.length, ...clipSummary(await clipCheck(next)) });
   }
   if (route === "GET /api/project/clips") {
     const name = safeName(url.searchParams.get("name") ?? "");
-    const project = await readJson<Project | null>(`${projectsDir}/${name}.json`, null);
+    const project = await store.load(name);
     if (!project) return json({ error: `no project ${name}` }, 404);
     const tolerance = Number(url.searchParams.get("tolerance")) || 0.02;
     return json({ name, ...await clipCheck(project, tolerance) });
@@ -771,8 +861,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
   if (route === "POST /api/check") {
     // a saved world by name, or a project as the page has it right now
     const body = await request.json() as { project?: Project; name?: string; tolerance?: number };
-    const project = body.project ??
-      await readJson<Project | null>(`${projectsDir}/${safeName(body.name ?? "")}.json`, null);
+    const project = body.project ?? await store.load(safeName(body.name ?? ""));
     if (!project) return json({ error: "give a saved world's { name } or a { project }" }, 400);
     return json(await clipCheck(project, body.tolerance ?? 0.02));
   }
@@ -844,10 +933,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     return json({ id, src: `files/images/${id}.${extension}` });
   }
   if (route === "GET /api/views") {
-    const project = await readJson<Project | null>(
-      `${projectsDir}/${safeName(url.searchParams.get("name") ?? "")}.json`,
-      null,
-    );
+    const project = await store.load(safeName(url.searchParams.get("name") ?? ""));
     return project
       ? json({ views: keyedProject(project).views ?? [] })
       : json({ error: "no such project" }, 404);
@@ -858,8 +944,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
       name: string;
       view: { name: string; eye: Vec3; target: Vec3; fov?: number; key?: string };
     };
-    const file = `${projectsDir}/${safeName(name ?? "")}.json`;
-    const project = await readJson<Project | null>(file, null);
+    const project = await store.load(safeName(name ?? ""));
     if (!project) return json({ error: `no project ${name}` }, 404);
     if (!view?.name || !Array.isArray(view.eye) || !Array.isArray(view.target)) {
       return json(
@@ -875,8 +960,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
   }
   if (route === "POST /api/views/remove") {
     const { name, view } = await request.json() as { name: string; view: string };
-    const file = `${projectsDir}/${safeName(name ?? "")}.json`;
-    const project = await readJson<Project | null>(file, null);
+    const project = await store.load(safeName(name ?? ""));
     if (!project) return json({ error: `no project ${name}` }, 404);
     const before = project.views?.length ?? 0;
     project.views = (project.views ?? []).filter((v) => v.key !== view);
@@ -887,53 +971,28 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     // the world as exported, seen from a remembered view: MuJoCo renders it (the same cameras the sim has)
     const name = url.searchParams.get("name") ?? "";
     const key = url.searchParams.get("view") ?? "";
-    const project = await readJson<Project | null>(`${projectsDir}/${safeName(name)}.json`, null);
+    const project = await store.load(safeName(name));
     if (!project) return json({ error: `no project ${name}` }, 404);
     if (!(keyedProject(project).views ?? []).some((v) => v.key === key)) {
       return json({ error: `no view ${key} (GET api/views lists them)` }, 404);
     }
     const size = (param: string, fallback: number) =>
       Math.max(16, Math.min(1920, Number(url.searchParams.get(param)) || fallback));
-    const parent = `${dataDir}/renders`;
-    const { list, dirs } = await assets();
-    const result = await exportProject(
-      project,
-      Object.fromEntries(list.map((a) => [a.id, a])),
-      dirs,
-      parent,
-    );
-    const out = `${parent}/${result.name}_${key}.png`;
-    const output = await new Deno.Command(uvBinary(), {
-      args: [
-        "run",
-        "--frozen",
-        "--project",
-        cookerDir,
-        "python",
-        `${cookerDir}/render_view.py`,
-        `${result.dir}/scene.xml`,
-        key,
-        String(size("width", 960)),
-        String(size("height", 540)),
-        out,
-      ],
-      stdout: "piped",
-      stderr: "piped",
-      env: { UV_PROJECT_ENVIRONMENT: `${dataDir}/cooker-venv` },
-    }).output();
-    if (!output.success) {
-      return json({
-        error: "render failed",
-        detail: new TextDecoder().decode(output.stderr).slice(-2000),
-      }, 500);
+    await Deno.mkdir(`${dataDir}/renders`, { recursive: true });
+    const out = `${dataDir}/renders/${safeName(name)}_${key}.png`;
+    try {
+      await store.scratch(project, (scene) =>
+        store.worker.request("render_view", {
+          scene,
+          camera: key,
+          width: size("width", 960),
+          height: size("height", 540),
+          out,
+        }));
+    } catch (error) {
+      return json({ error: "render failed", detail: (error as Error).message }, 500);
     }
     return new Response(await Deno.readFile(out), { headers: { "content-type": "image/png" } });
-  }
-  if (route === "POST /api/internal/visual") {
-    const dir = url.searchParams.get("dir") ?? "";
-    await Deno.stat(`${dir}/scene.xml`); // only into a folder this app exported
-    await Deno.writeFile(`${dir}/visual.glb`, new Uint8Array(await request.arrayBuffer()));
-    return json({ written: `${dir}/visual.glb` });
   }
   if (route === "GET /api/internal/dirs") {
     const requested = (url.searchParams.get("path") || home).replace(
@@ -946,7 +1005,7 @@ async function api(request: Request, url: URL): Promise<Response | null> {
       for await (const entry of Deno.readDir(requested)) {
         if (entry.name.startsWith(".")) continue;
         if (entry.isDirectory) dirs.push(entry.name);
-        else if (entry.name.endsWith(".json")) files.push(entry.name);
+        else if (USD_FILE.test(entry.name) || entry.name.endsWith(".json")) files.push(entry.name);
       }
     } catch (error) {
       return json({
@@ -956,9 +1015,9 @@ async function api(request: Request, url: URL): Promise<Response | null> {
         files: [],
       });
     }
-    // exported worlds: folders with a scene.json, which open like a file
+    // exported worlds: folders with a scene.usda, which open like a file
     const worlds = (await Promise.all(
-      dirs.map((d) => Deno.stat(`${requested}/${d}/scene.json`).then(() => d, () => null)),
+      dirs.map((d) => Deno.stat(`${requested}/${d}/scene.usda`).then(() => d, () => null)),
     )).filter((d): d is string => !!d).sort();
     const parent = requested.replace(/\/[^/]+\/?$/, "") || "/";
     return json({
@@ -971,30 +1030,54 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     });
   }
   if (route === "POST /api/internal/save-as") {
-    const body = await request.json() as { project?: unknown; path?: string };
-    const project = projectIn(body.project);
-    if (!project || !body.path) return json({ error: "give { project, path }" }, 400);
+    const body = await request.json() as { project?: Project; path?: string };
+    const project = body.project;
+    if (!project?.format || !body.path) return json({ error: "give { project, path }" }, 400);
     let path = body.path.replace(/^~(?=$|\/)/, home);
     if (await Deno.stat(path).then((s) => s.isDirectory, () => false)) {
-      path = `${path.replace(/\/$/, "")}/${packageName(project.name)}.json`;
+      path = `${path.replace(/\/$/, "")}/${packageName(project.name)}.usda`;
     }
-    if (!path.endsWith(".json")) path += ".json";
-    // never write over a file that isn't a world
-    const existing = await readJson<unknown>(path, undefined);
-    const occupied = await Deno.stat(path).then(() => true, () => false);
-    if (occupied && !projectIn(existing)) {
-      return json({ error: `${path} exists and isn't a World Builder project` }, 409);
+    if (!/\.usd[az]$/i.test(path)) path = `${path.replace(/\.(json|usd|usdc)$/i, "")}.usda`;
+    // never write over a file World Builder didn't write
+    if (await Deno.stat(path).then(() => true, () => false)) {
+      const theirs = await store.worker.request<{ project: unknown }>("inspect", { path })
+        .then((found) => found.project === null, () => true);
+      if (theirs) return json({ error: `${path} exists and isn't a World Builder world` }, 409);
     }
+    const links = await linkedFiles();
+    const name = packageName(project.name);
+    links[name] = path;
+    await Deno.writeTextFile(linksFile, JSON.stringify(links, null, 2));
     try {
-      await Deno.writeTextFile(path, JSON.stringify(project, null, 2));
+      await saveProject(project, "page");
     } catch (error) {
       return json({ error: (error as Error).message }, 400);
     }
-    await saveProject(project, "page");
-    const links = await linkedFiles();
-    links[packageName(project.name)] = await Deno.realPath(path);
+    links[name] = await Deno.realPath(path);
     await Deno.writeTextFile(linksFile, JSON.stringify(links, null, 2));
-    return json({ saved: links[packageName(project.name)] });
+    return json({ saved: links[name] });
+  }
+  if (route === "POST /api/internal/import-usd") {
+    const kind = request.headers.get("content-type") ?? "";
+    if (kind.includes("application/json")) {
+      const { path: given } = await request.json() as { path?: string };
+      if (!given) return json({ error: "give { path }" }, 400);
+      const source = given.replace(/^~(?=$|\/)/, home);
+      const job = startUsdImport(source, source.split("/").pop()!.replace(USD_FILE, ""));
+      return json({ job: job.id });
+    }
+    // an uploaded file (self-contained: a .usdz, or a .usda/.usdc that references nothing)
+    const extension = (url.searchParams.get("ext") || "usdz").replace(/[^a-z]/g, "");
+    const name = url.searchParams.get("name") || "imported";
+    const folder = await Deno.makeTempDir({ prefix: "dwb-upload-" });
+    const input = `${folder}/${packageName(name)}.${extension}`;
+    await Deno.writeFile(input, new Uint8Array(await request.arrayBuffer()));
+    const job = startUsdImport(input, name, folder);
+    return json({ job: job.id });
+  }
+  if (request.method === "GET" && path.startsWith("/api/internal/import-usd/")) {
+    const job = usdJobs.get(path.slice("/api/internal/import-usd/".length));
+    return job ? json(job) : json({ error: "no such job" }, 404);
   }
   if (route === "GET /api/internal/linked") {
     return json(await linkedFiles());
@@ -1054,7 +1137,7 @@ async function file(dir: string, path: string): Promise<Response> {
 // changes to saved worlds run one at a time: a read-change-write never interleaves with another (a page's autosave)
 let writing: Promise<unknown> = Promise.resolve();
 const changesWorlds =
-  /^(PUT|POST|PATCH|DELETE) \/api\/(internal\/projects\/|project\b|views\b|generate$|open$|internal\/save-as$)/;
+  /^(PUT|POST|PATCH|DELETE) \/api\/(internal\/projects\/|project\b|views\b|generate$|open$|internal\/save-as$|import-usd$|export$)/;
 
 async function serve(request: Request): Promise<Response> {
   const url = new URL(request.url);
@@ -1069,6 +1152,9 @@ async function serve(request: Request): Promise<Response> {
     }
     if (path.startsWith("/files/imports/")) {
       return await file(importsDir, path.slice("/files/imports/".length));
+    }
+    if (path.startsWith("/files/usd/")) {
+      return await file(store.importsDir, path.slice("/files/usd/".length));
     }
     if (path.startsWith("/files/images/")) {
       return await file(imagesDir, path.slice("/files/images/".length));

@@ -46,6 +46,7 @@ import type {
   Quat,
   Rgb,
   RoomParams,
+  SpawnVolume,
   StairsParams,
   Vec3,
 } from "../world/types.ts";
@@ -1233,6 +1234,67 @@ function LightEditor({ item }: { item: Extract<Item, { kind: "light" }> }) {
   );
 }
 
+function SpawnEditor({ item }: { item: Extract<Item, { kind: "spawn" }> }) {
+  const { size, offset } = item.params.volume;
+  const set = (change: Partial<SpawnVolume>) =>
+    updateItem(
+      item.id,
+      (i) => ({ ...i, params: { volume: { size, offset, ...change } } } as Item),
+      `spawn-${item.id}`,
+    );
+  return (
+    <>
+      <Vec
+        label="Volume it accepts (size)"
+        value={size}
+        step={0.1}
+        unit="m"
+        onChange={(next) => set({ size: next.map((v) => Math.max(0.01, v)) as Vec3 })}
+      />
+      <Vec
+        label="Volume's center, from the spot"
+        value={offset}
+        step={0.1}
+        unit="m"
+        onChange={(next) => set({ offset: next })}
+      />
+      <Button
+        size="sm"
+        onClick={() => set({ offset: [0, 0, size[2] / 2] })}
+        data-testid="spawn-stand"
+      >
+        Stand the volume on the spot
+      </Button>
+      <Text small muted>
+        sim2 mounts a robot's root here (the name is the spawn point's frame, e.g.{" "}
+        <code>{item.name}</code>) and refuses a robot that doesn't fit the volume. The arrow is the
+        robot's forward (+x).
+      </Text>
+    </>
+  );
+}
+
+function UsdEditor({ item }: { item: Extract<Item, { kind: "usd" }> }) {
+  const imported = useEditor((s) => s.project.usdImports?.find((i) => i.id === item.params.import));
+  return (
+    <>
+      <Vec
+        label="Scale"
+        value={item.scale}
+        step={0.05}
+        unit="×"
+        onChange={(scale) =>
+          updateItem(item.id, (i) => ({ ...i, scale } as Item), `transform-${item.id}`)}
+      />
+      <Text small muted>
+        From {imported?.file.split("/").slice(-1)[0] ?? "an imported USD file"}:{" "}
+        <code>{item.params.prim}</code>. Saved and exported as that prim, moved: its materials,
+        physics and children come from the file.
+      </Text>
+    </>
+  );
+}
+
 function MoverEditor({ item }: { item: Item }) {
   const drawing = useEditor((s) => s.drawingPath === item.id);
   const mover = item.mover;
@@ -1456,7 +1518,9 @@ export function Inspector({ assets }: { assets: MeshAsset[] }) {
       {item.kind === "apriltag" && <AprilTagEditor item={item} />}
       {item.kind === "light" && <LightEditor item={item} />}
       {item.kind === "image" && <ImageEditor item={item} />}
-      {!["hole", "apriltag", "light", "image"].includes(item.kind) && (
+      {item.kind === "spawn" && <SpawnEditor item={item} />}
+      {item.kind === "usd" && <UsdEditor item={item} />}
+      {!["hole", "apriltag", "light", "image", "spawn"].includes(item.kind) && (
         <>
           <p style={heading}>Motion</p>
           <MoverEditor item={item} />

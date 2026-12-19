@@ -9,7 +9,9 @@ dependencies = [
     "coacd>=1.0.5",
     "scipy>=1.11",
     "pillow>=10",
-    "mujoco>=3.3",
+    "mujoco>=4.0",
+    "mujoco-usd>=4.0; sys_platform != 'linux' or platform_machine != 'aarch64'",
+    "usd-core>=25.5",
     "fast-simplification>=0.1.7",
 ]
 
