@@ -6,7 +6,7 @@ Build 3D worlds as USD scenes for dimos's sim (sim2), open anyone's USD scene, d
 
 ```sh
 # 1. dimOS Desktop (Mac or Linux)
-curl -fsSL https://raw.githubusercontent.com/jeff-hykin/dimos-desktop-mirror/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/dimensionalOS/dimos-desktop-releases/main/install.sh | bash
 # 2. World Builder, as a Desktop app
 dimos-desktop install github.com/dimensionalOS/dim-world-builder --ref main
 ```

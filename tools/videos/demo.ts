@@ -11,7 +11,7 @@ const CURSOR = `
   if (window.__demoCursor) return;
   const dot = document.createElement("div");
   dot.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;width:22px;height:22px;margin:-11px 0 0 -11px;" +
-    "border-radius:50%;border:2px solid white;box-shadow:0 0 0 2px rgba(0,0,0,.6);background:rgba(255,255,255,.25);" +
+    "border-radius:50%;border:2px solid white;box-shadow:0 0 0 2px rgba(0,0,0,.6);background:rgba(255,255,255,.25);" + // theme-ok: a demo video's overlay, not the app's page
     "transition:transform .08s;left:-50px;top:-50px";
   document.documentElement.appendChild(dot);
   addEventListener("mousemove", (e) => { dot.style.left = e.clientX + "px"; dot.style.top = e.clientY + "px"; }, true);
@@ -56,7 +56,7 @@ export class Demo {
         bar.id = "__demo_caption";
         bar.style.cssText =
           "position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483647;" +
-          "padding:10px 18px;border-radius:10px;background:rgba(10,12,16,.82);color:white;font:500 19px system-ui;" +
+          "padding:10px 18px;border-radius:10px;background:rgba(10,12,16,.82);color:white;font:500 19px system-ui;" + // theme-ok: a demo video's overlay, not the app's page
           "pointer-events:none;max-width:80vw;text-align:center";
         document.body.appendChild(bar);
       }

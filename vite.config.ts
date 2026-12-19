@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import process from "node:process";
 import { defineConfig } from "vite";
 import { esmFetch } from "./tools/esm_fetch.ts";
+import { themeTestLibrary } from "./src/theme_test/library_plugin.ts";
 
 // Desktop serves the page at /apps/<name>/, so every URL in the build is relative ("./").
 const desktop = "http://127.0.0.1:5555";
@@ -16,11 +17,13 @@ const imports: Record<string, string> =
 const dimosReact = Object.fromEntries(
   Object.entries(imports).filter(([name]) => name.startsWith("dimos-react")),
 );
+// THEME_TEST=0 (the release build, flake.nix) leaves out theme-test.html and the library models it copies in
+const themeTest = process.env.THEME_TEST !== "0";
 
 export default defineConfig({
   base: "./",
   // dimos-react's source is fetched at build (tools/esm_fetch.ts)
-  plugins: [esmFetch(dimosReact), react()],
+  plugins: [esmFetch(dimosReact), react(), ...(themeTest ? [themeTestLibrary()] : [])],
   server: {
     // `deno task dev` (:5173) next to `deno task serve` (:8787) and a running Desktop (:5555)
     proxy: {
@@ -35,6 +38,12 @@ export default defineConfig({
   },
   build: {
     target: "es2022",
+    // theme-test.html: every themed view on fixed sample data with the backend stubbed, for theme screenshots (src/theme_test)
+    rollupOptions: {
+      input: themeTest
+        ? { index: "index.html", "theme-test": "theme-test.html" }
+        : { index: "index.html" },
+    },
   },
   test: {
     // UI tests (.test.tsx) opt into happy-dom per file via @vitest-environment; the rest stay on node.

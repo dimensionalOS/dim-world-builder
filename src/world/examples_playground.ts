@@ -164,7 +164,7 @@ export function playground(library: MeshAsset[], seed = 7): Project {
   ];
   add(makeItem("room", corridor, { name: "Corridor", floor: ground, position: [4, 12, 0] }));
   add({
-    ...makeItem("primitive", { shape: "box", color: PAINT.orange }, {
+    ...makeItem("primitive", { shape: "box", color: PAINT.orange }, { // theme-ok: data: the world's paint
       name: "Cart",
       floor: ground,
       position: [-2.5, 12, 0],
@@ -181,7 +181,7 @@ export function playground(library: MeshAsset[], seed = 7): Project {
 
   // ── a box that circles building A outside ──
   add({
-    ...makeItem("primitive", { shape: "cylinder", color: PAINT.red }, {
+    ...makeItem("primitive", { shape: "cylinder", color: PAINT.red }, { // theme-ok: data: the world's paint
       name: "Patrol drum",
       floor: ground,
       position: [-7, -7, 0],

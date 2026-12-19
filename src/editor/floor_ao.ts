@@ -99,7 +99,7 @@ export function bakeFloorAO(
   };
   renderer.shadowMap.autoUpdate = false;
   renderer.setRenderTarget(target);
-  renderer.setClearColor(0xff0000, 1);
+  renderer.setClearColor(0xff0000, 1); // theme-ok: not shown: an offscreen mask
   renderer.autoClear = true;
   renderer.render(scene, camera);
   const pixels = new Uint8Array(width * height * 4);

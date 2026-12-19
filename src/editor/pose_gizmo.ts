@@ -6,7 +6,7 @@
 import * as THREE from "three";
 
 const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
-const COLORS = [0xe5484d, 0x30a46c, 0x3e63dd];
+const COLORS = [0xe5484d, 0x30a46c, 0x3e63dd]; // theme-ok: kept: the gizmo's red/green/blue for x/y/z (the themes' axis colors are yellow/green/blue in Portal, so x would no longer read as red)
 /** the arrow's length on screen (CSS px), when it scales with the view */
 const SCREEN_PX = 110;
 /** the arrow's length in the world (m), when it doesn't */
@@ -116,7 +116,7 @@ export class PoseGizmo {
     side: THREE.DoubleSide,
   });
   #outlineMaterial = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
+    color: 0xffffff, // theme-ok: kept: a white hover outline reads on the world's own colors in every theme
     depthTest: false,
     depthWrite: false,
     transparent: true,
