@@ -27,7 +27,7 @@ export interface Inspected {
     data: Partial<Item> | null;
   }[];
   views: CameraView[];
-  imports: (UsdImport & { items: InspectedItem[] })[];
+  imports: (UsdImport & { items: InspectedItem[]; stamp?: string | null })[];
   /** prims (under the default prim) that are none of the above: what to import as items */
   others: string[];
   /** prims World Builder took as its own (items, spawn points, imports...) */
@@ -49,6 +49,8 @@ export interface ImportMeta {
     size: Vec3;
     center: Vec3;
   }[];
+  /** the files it brings in as they were when this was made (source_stamp) */
+  stamp?: string;
 }
 
 const lowest = (project: Pick<Project, "floors">) =>

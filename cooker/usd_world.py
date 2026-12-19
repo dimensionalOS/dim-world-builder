@@ -907,7 +907,7 @@ def _read_import(prim: Usd.Prim, imported: dict[str, Any], correction: Gf.Matrix
         world = cache.GetLocalToWorldTransform(child) * correction
         relative = str(child.GetPath().MakeRelativePath(prim.GetPath()))
         items.append({"item": item, "prim": relative, **_usd_item_pose(item, world, source, source_root, relative, own)})
-    return {**imported, "file": file, "items": items}
+    return {**imported, "file": file, "items": items, "stamp": source_stamp(file) if file else None}
 
 
 def _usd_item_pose(item: dict[str, Any], world: Gf.Matrix4d, source: Usd.Stage | None, source_root: Usd.Prim | None, relative: str, own: Gf.Matrix4d) -> dict[str, Any]:
@@ -1020,9 +1020,47 @@ def prepare_import(source: str, out_dir: Path, hidden: Iterable[str] = (), copy:
         "correction": _flat(correction),
         "hidden": sorted(hidden),
         "prims": prims,
+        "stamp": source_stamp(str(root_file)),
     }
     (out_dir / "meta.json").write_text(json.dumps(meta))
     return meta
+
+
+def source_stamp(path: str) -> str:
+    """Changes when any layer the file brings in (sublayers, references, payloads, every variant's) changes on disk, or
+    this writer does."""
+    seen: dict[str, float] = {}
+    pending = [path]
+    while pending:
+        layer = Sdf.Layer.FindOrOpen(pending.pop())
+        if layer is None or not layer.realPath or layer.realPath in seen:
+            continue
+        seen[layer.realPath] = os.path.getmtime(layer.realPath)
+        for asset in layer.GetCompositionAssetDependencies():
+            resolved = layer.ComputeAbsolutePath(asset)
+            if resolved and resolved.lower().endswith((".usd", ".usda", ".usdc")):
+                pending.append(resolved)
+    return hashlib.sha1((WRITER + json.dumps(sorted(seen.items()))).encode()).hexdigest()
+
+
+def _tint(prim: Usd.Prim, shader_input: UsdShade.Input | None) -> list[float] | None:
+    """A shader input's color for this gprim: the primvar its UsdPrimvarReader reads (else that reader's fallback), or its value."""
+    for attribute in shader_input.GetValueProducingAttributes() if shader_input else []:
+        source = attribute.GetPrim()
+        node = UsdShade.Shader(source) if source.IsA(UsdShade.Shader) else None
+        value = None
+        if node and str(node.GetIdAttr().Get()).startswith("UsdPrimvarReader"):
+            name = node.GetInput("varname").Get() if node.GetInput("varname") else None
+            value = _primvar_value(prim, str(name)) if name else None
+            if value is None and node.GetInput("fallback"):
+                value = node.GetInput("fallback").Get()
+        elif not isinstance(attribute.Get(), Sdf.AssetPath):
+            value = attribute.Get()
+        if value is None:
+            continue
+        first = value[0] if len(value) and hasattr(value[0], "__len__") else value
+        return [float(v) for v in first][:3]
+    return None
 
 
 def _primvar_value(prim: Usd.Prim, name: str) -> Any:
@@ -1065,8 +1103,8 @@ def _look(prim: Usd.Prim) -> tuple[tuple[float, float, float, float], str | None
                 reader_node = UsdShade.Shader(reader.GetPrim())
                 if reader_node and reader_node.GetInput("varname"):
                     uv_name = str(reader_node.GetInput("varname").Get())
-            fallback = node.GetInput("fallback").Get() if node.GetInput("fallback") else None
-            rgb = [float(v) for v in fallback][:3] if fallback is not None else [1.0, 1.0, 1.0]
+            # the texture's color times its scale (a tint, often a primvar each instance sets)
+            rgb = _tint(prim, node.GetInput("scale")) or [1.0, 1.0, 1.0]
             break
         value = attribute.Get()
         if value is not None and not isinstance(value, Sdf.AssetPath):
@@ -1242,18 +1280,23 @@ def _write_display_glb(out: Path, nodes: list[tuple[str, list[dict[str, Any]]]])
 
     import levels
 
-    images: dict[str, Any] = {}
+    images: dict[tuple[str, tuple[float, ...] | None], Any] = {}
 
-    def image(path: str) -> Any:
-        if path not in images:
+    def image(path: str, gain: tuple[float, ...] | None = None) -> Any:
+        if (path, gain) not in images:
             try:
                 full = Image.open(path).convert("RGBA")
                 # drawn at the coarsest level: its texture shrunk as levels.py shrinks a low level's
                 scale = float(np.sqrt(levels.LEVELS["low"]))
-                images[path] = full.resize((max(1, round(full.width * scale)), max(1, round(full.height * scale))))
+                shrunk = full.resize((max(1, round(full.width * scale)), max(1, round(full.height * scale))))
+                if gain is not None:
+                    pixels = np.asarray(shrunk, dtype=np.float32)
+                    pixels[..., :3] *= np.asarray(gain, dtype=np.float32)
+                    shrunk = Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8), "RGBA")
+                images[(path, gain)] = shrunk
             except OSError:
-                images[path] = None
-        return images[path]
+                images[(path, gain)] = None
+        return images[(path, gain)]
 
     # one material per look, shared by every node (so each image is in the file once)
     materials: dict[tuple[Any, ...], Any] = {}
@@ -1261,9 +1304,11 @@ def _write_display_glb(out: Path, nodes: list[tuple[str, list[dict[str, Any]]]])
     def material(rgba: tuple[float, ...], texture: str | None) -> Any:
         key = (rgba, texture)
         if key not in materials:
+            # a tint brighter than 1 (a gain) can't be a glTF color factor: it goes into the texture's pixels instead
+            gain = tuple(rgba[:3]) if texture and max(rgba[:3]) > 1 else None
             materials[key] = trimesh.visual.material.PBRMaterial(
-                baseColorFactor=[int(round(c * 255)) for c in rgba],
-                baseColorTexture=image(texture) if texture else None,
+                baseColorFactor=[int(round(c * 255)) for c in ((1.0, 1.0, 1.0, rgba[3]) if gain else rgba)],
+                baseColorTexture=image(texture, gain) if texture else None,
                 metallicFactor=0.0,
                 roughnessFactor=0.8,
                 doubleSided=True,

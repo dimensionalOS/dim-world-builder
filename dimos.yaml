@@ -30,6 +30,11 @@ zenoh:
               - "dimos/**/geometry_msgs.PoseStamped"
               - "dimos/**/sensor_msgs.JointState"
           permission: allow
+        # the Rust render's frames, each page's own view as video (its server publishes them)
+        - id: rust-render
+          messages: [declare_subscriber, put]
+          key_exprs: ["dimos/world_builder/render/*/sensor_msgs.Image"]
+          permission: allow
         # dimos-react's app provider listens for this app's own backend events (Desktop's <namespace>/apps/<app>/frontend)
         - id: own-events
           messages: [declare_subscriber, put]

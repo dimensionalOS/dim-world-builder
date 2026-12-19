@@ -29,7 +29,7 @@
 //   GET  /api/internal/last-opened   private: the world POST api/open opened last ({ name, at })
 //   GET  /api/internal/linked        private: saved worlds that also save to a file elsewhere ({ name: path })
 //   POST /api/internal/save-as       private: write the world to a .usda or .usdz anywhere; later saves go there too (body: { project, path })
-//   POST /api/internal/render        private: the saved world from a camera, drawn by usdcam (raw RGB8)
+//   POST /api/internal/render        private: the saved world from a camera, drawn by usdcam, published as the page's video
 //   POST /api/internal/import-usd    private: copy a USD file in as an import (body: { path } or the file's bytes, ?ext=)
 //   GET  /api/internal/import-usd/<job>?after=   private: an import's progress and result (the import + its prims)
 //   POST /api/internal/import?name=&height=  private: upload a .glb/.gltf/.obj; cooks it in the background
@@ -41,6 +41,7 @@
 
 import { newImportId, newItemId, WorldStore } from "./usd.ts";
 import { RustRender } from "./render.ts";
+import { renderKey, RenderStream } from "./render_stream.ts";
 import { importItems, type ImportMeta } from "../src/world/usd_read.ts";
 import type { ImageParams, Item, MeshAsset, Project, Vec3 } from "../src/world/types.ts";
 import { emptyProject } from "../src/world/defaults.ts";
@@ -58,6 +59,7 @@ const app = JSON.parse(Deno.env.get("DIMOS_APP") ?? "{}") as {
   socket?: string;
   dataDir?: string;
   desktopUrl?: string;
+  zenohConnect?: string;
 };
 const flag = (name: string) => {
   const index = Deno.args.indexOf(`--${name}`);
@@ -175,6 +177,10 @@ async function libraryModels(dirs: Record<string, string>): Promise<MeshAsset[]>
 const rustRender = new RustRender(
   flag("usdcam") ?? Deno.env.get("DIM_WORLD_BUILDER_USDCAM") ?? "usdcam",
 );
+
+// its frames go to the page as video through Desktop's zenoh-gateway: zenoh-deno (the --zenoh-deno flag, its mod.ts)
+const zenohDeno = flag("zenoh-deno") ?? Deno.env.get("DIM_WORLD_BUILDER_ZENOH_DENO");
+const renderStream = zenohDeno ? new RenderStream(zenohDeno, app.zenohConnect ?? "") : null;
 
 const store = new WorldStore({ root, cookerDir, dataDir, projectsDir, uv: uvBinary() }, { assets });
 
@@ -1293,9 +1299,10 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     return json({ saved: links[name] });
   }
   if (route === "POST /api/internal/render") {
-    // the saved world's USD from the page's camera, drawn by usdcam: raw RGB8, width * height * 3 bytes
+    // the saved world's USD from the page's camera, drawn by usdcam and published as that page's video (its view)
     const body = await request.json() as {
       name?: string;
+      view?: string;
       eye?: number[];
       target?: number[];
       fov?: number;
@@ -1303,11 +1310,22 @@ async function api(request: Request, url: URL): Promise<Response | null> {
       height?: number;
     };
     const name = safeName(body.name ?? "");
-    if (!await store.exists(name) || !body.eye || !body.target) {
-      return json({ error: "give { name (a saved world), eye, target, fov, width, height }" }, 400);
+    const view = safeName(body.view ?? "");
+    if (!await store.exists(name) || !view || !body.eye || !body.target) {
+      return json(
+        { error: "give { name (a saved world), view, eye, target, fov, width, height }" },
+        400,
+      );
     }
-    const width = Math.max(1, Math.round(body.width ?? 640));
-    const height = Math.max(1, Math.round(body.height ?? 480));
+    if (!renderStream) {
+      return json(
+        { error: "no zenoh-deno (--zenoh-deno): the frames have no way to the page" },
+        503,
+      );
+    }
+    // H.264 takes even sizes
+    const width = Math.max(2, Math.round((body.width ?? 640) / 2) * 2);
+    const height = Math.max(2, Math.round((body.height ?? 480) / 2) * 2);
     try {
       const rgb = await rustRender.render({
         scene: store.file(name),
@@ -1317,13 +1335,8 @@ async function api(request: Request, url: URL): Promise<Response | null> {
         width,
         height,
       });
-      return new Response(rgb as Uint8Array<ArrayBuffer>, {
-        headers: {
-          "content-type": "application/octet-stream",
-          "x-width": String(width),
-          "x-height": String(height),
-        },
-      });
+      await renderStream.publish(view, rgb, width, height);
+      return json({ key: renderKey(view), width, height });
     } catch (error) {
       return json({ error: (error as Error).message }, 500);
     }

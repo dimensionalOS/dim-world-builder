@@ -236,8 +236,10 @@ export class WorldStore {
       if (imported.file && imported.file.startsWith(`${this.importsDir}/`)) {
         continue;
       }
-      const id = newImportId(imported.name);
-      const meta = await this.prepareImport(id, imported.file);
+      // referenced in place: an import made from the same files, unchanged since, is reused
+      const made = await this.#madeFrom(imported);
+      const id = made?.id ?? newImportId(imported.name);
+      const meta = made?.meta ?? await this.prepareImport(id, imported.file);
       const nodes = new Map(meta.prims.map((p) => [p.prim, p.node]));
       imported.id = id;
       imported.file = meta.file;
@@ -269,6 +271,22 @@ export class WorldStore {
       project.items.push(...items);
     }
     return { project: keyedProject(project), ours: inspected.project !== null };
+  }
+
+  /** an import in this app's data made as this would be (the same file, nothing hidden), with its files unchanged since */
+  async #madeFrom(imported: { file: string; stamp?: string | null }) {
+    if (!imported.stamp) return null;
+    const entries = await Array.fromAsync(Deno.readDir(this.importsDir)).catch(() =>
+      [] as Deno.DirEntry[]
+    );
+    for (const entry of entries) {
+      const meta = await Deno.readTextFile(`${this.importsDir}/${entry.name}/meta.json`)
+        .then((text) => JSON.parse(text) as ImportMeta).catch(() => null);
+      if (meta?.stamp === imported.stamp && meta.file === imported.file && !meta.hidden.length) {
+        return { id: entry.name, meta };
+      }
+    }
+    return null;
   }
 
   /** copy a USD file into this app's data as an import, with what the page draws it from */

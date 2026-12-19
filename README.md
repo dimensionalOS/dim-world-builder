@@ -43,8 +43,10 @@ and every prim naming a file declares its sha256 in `assetInfo["version"]`, whic
 **Rust render** (the toolbar switch): the saved world's USD drawn by
 [usdcam](https://crates.io/crates/usdcam) from the editor's camera, over the editor's own view, so
 you see the scene as sim2's camera does (its materials, lights, sky and look settings), with no
-blueprint running. The Desktop install ships usdcam; elsewhere it's `usdcam` on the PATH, or
-`--usdcam <path>`.
+blueprint running. Its frames reach the page as video: the server publishes each one on zenoh (a
+`sensor_msgs.Image` on `dimos/world_builder/render/<page>/`) and Desktop's zenoh-gateway streams it as
+hardware-encoded H.264 over WebRTC. The Desktop install ships usdcam and zenoh-deno; elsewhere it's
+`usdcam` on the PATH (or `--usdcam <path>`) and `--zenoh-deno <its mod.ts>`.
 
 ## Use an export in dimos (sim2)
 
