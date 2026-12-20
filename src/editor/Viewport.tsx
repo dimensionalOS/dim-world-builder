@@ -54,7 +54,7 @@ import { makeItem, randomHex } from "../world/defaults.ts";
 /** keep the tag tool on after a placement (one tag per click) */
 const setNavToolTag = () => setNavTool("tag");
 import { themeColor } from "./theme_color.ts";
-import { cameraListeners, view } from "./palette.ts";
+import { cameraListeners, frameListeners, view } from "./palette.ts";
 import { PoseGizmo } from "./pose_gizmo.ts";
 import { RustRender } from "./RustRender.tsx";
 import { savedCamera } from "./saved_camera.ts";
@@ -80,6 +80,7 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
         viewer.camera.position.set(-9, -12, 10);
         viewer.controls.update();
         watchFrameDrops(viewer);
+        viewer.onFrame(() => frameListeners.forEach((listener) => listener()));
         view.pointAt = (x, y) => {
           const hit = viewer.pick(x, y);
           return hit ? [hit.point.x, hit.point.y, hit.point.z] : null;
@@ -138,15 +139,25 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
 /** a slider on the view's left edge that raises and lowers the camera (its eye and what it looks at together) */
 function CameraHeight() {
   const [, rerender] = useState(0);
-  useEffect(() => {
-    const listener = () => rerender((n) => n + 1);
-    cameraListeners.add(listener);
-    return () => void cameraListeners.delete(listener);
-  }, []);
-  // its range: the world's bottom to as far again above its top, measured each camera move (<1 ms), held while dragged
+  // its range: the world's bottom to as far again above its top, measured each drawn frame (<1 ms), held while dragged
   const bounds = useRef(new THREE.Box3());
   const dragging = useRef(false);
-  if (view.worldRoot && !dragging.current) bounds.current.setFromObject(view.worldRoot);
+  useEffect(() => {
+    const onCamera = () => rerender((n) => n + 1);
+    const onFrame = () => {
+      if (!view.worldRoot || dragging.current) return;
+      const before = bounds.current.clone();
+      bounds.current.setFromObject(view.worldRoot);
+      if (!before.equals(bounds.current)) rerender((n) => n + 1);
+    };
+    cameraListeners.add(onCamera);
+    frameListeners.add(onFrame);
+    onFrame();
+    return () => {
+      cameraListeners.delete(onCamera);
+      frameListeners.delete(onFrame);
+    };
+  }, []);
   const camera = view.camera?.get();
   if (!camera || bounds.current.isEmpty()) return null;
   const { min, max } = bounds.current;

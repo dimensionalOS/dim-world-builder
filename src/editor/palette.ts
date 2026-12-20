@@ -41,6 +41,8 @@ export interface CameraHandle {
 
 /** called whenever the camera moves (orbit, pan, zoom, glide) */
 export const cameraListeners = new Set<() => void>();
+/** called after each frame the view draws (a mesh loading in, a move, an edit) */
+export const frameListeners = new Set<() => void>();
 
 /** the ground point the camera orbits, the drawn world and the camera, set by the viewport */
 export const view: {
