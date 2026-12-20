@@ -1,7 +1,7 @@
 // The 3D view: the world (as the exporter will write it), the transform gizmo, mover paths, and in viewer mode the
 // live robot and movers from a running blueprint.
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
@@ -64,6 +64,8 @@ const SNAP = { translate: 0.1, rotate: Math.PI / 12, scale: 0.05 };
 export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
   const mode = useEditor((s) => s.mode);
   return (
+    <>
+    <CameraHeight />
     <Scene3D
       fixedFrame="world"
       style={{ position: "absolute", inset: 0 }}
@@ -129,6 +131,51 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
       <SceneControls />
       <RustRender />
     </Scene3D>
+    </>
+  );
+}
+
+/** a slider on the view's left edge that raises and lowers the camera (its eye and what it looks at together) */
+function CameraHeight() {
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    const listener = () => rerender((n) => n + 1);
+    cameraListeners.add(listener);
+    return () => void cameraListeners.delete(listener);
+  }, []);
+  const revision = useEditor((s) => s.revision);
+  // its range: the drawn world's bottom to as far again above its top (measured once per world change, not per move)
+  const bounds = useMemo(
+    () => (view.worldRoot ? new THREE.Box3().setFromObject(view.worldRoot) : new THREE.Box3()),
+    [view.worldRoot, revision],
+  );
+  const camera = view.camera?.get();
+  if (!camera || bounds.isEmpty()) return null;
+  const height = bounds.max.z - bounds.min.z;
+  const low = Math.min(bounds.min.z, camera.eye[2]);
+  const high = Math.max(bounds.max.z + height, camera.eye[2]);
+  return (
+    <input
+      type="range"
+      aria-label="Camera height"
+      data-testid="camera-height"
+      min={low}
+      max={high}
+      step={(high - low) / 1000}
+      value={camera.eye[2]}
+      onPointerDown={(e) => e.stopPropagation()}
+      onChange={(e) => view.camera?.raise(Number(e.currentTarget.value) - camera.eye[2])}
+      style={{
+        position: "absolute",
+        left: 8,
+        top: "25%",
+        height: "50%",
+        zIndex: 2,
+        writingMode: "vertical-lr",
+        direction: "rtl",
+        accentColor: "var(--dimos-desktop--primary--fg--info, currentColor)",
+      }}
+    />
   );
 }
 
@@ -164,6 +211,12 @@ function exposeForAutomation(viewer: {
       target: round(viewer.controls.target),
       fov: Math.round(viewer.camera.fov * 10) / 10,
     }),
+    raise(dz) {
+      viewer.camera.position.z += dz;
+      viewer.controls.target.z += dz;
+      viewer.controls.update();
+      viewer.requestRender();
+    },
     goTo: (eye, target, fov) =>
       glideTo(viewer, new THREE.Vector3(...eye), new THREE.Vector3(...target), fov),
     frame(idOrKey) {

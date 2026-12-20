@@ -31,6 +31,8 @@ export interface PaletteEntry {
 export interface CameraHandle {
   get(): { eye: Vec3; target: Vec3; fov: number };
   goTo(eye: Vec3, target: Vec3, fov?: number): void;
+  /** move the eye and what it looks at up (or down) together */
+  raise(dz: number): void;
   /** glide to an item (by id or key), framing it; false if it isn't drawn */
   frame(idOrKey: string): boolean;
   /** blink items (by id or key) for a few seconds, to point them out */
