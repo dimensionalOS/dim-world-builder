@@ -48,6 +48,7 @@ import type {
   RoomParams,
   SpawnVolume,
   StairsParams,
+  UsdImport,
   Vec3,
 } from "../world/types.ts";
 import { assetEntries, BUILT_IN, type PaletteEntry, view } from "./palette.ts";
@@ -190,8 +191,11 @@ function importedZ(item: Item): number {
   return item.kind === "usd" ? item.params.origin.position[2] : 0;
 }
 
+// one empty list, so a world without imports selects the same value every render (a new [] re-renders forever)
+const NO_IMPORTS: UsdImport[] = [];
+
 function ImportHeights() {
-  const imports = useEditor((s) => s.project.usdImports ?? []);
+  const imports = useEditor((s) => s.project.usdImports ?? NO_IMPORTS);
   const items = useEditor((s) => s.project.items);
   if (!imports.length) return null;
   return (
