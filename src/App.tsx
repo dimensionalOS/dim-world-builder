@@ -86,7 +86,6 @@ export function App() {
   const [exporting, setExporting] = useState(false);
   const mode = useEditor((s) => s.mode);
   const project = useEditor((s) => s.project);
-  const revision = useEditor((s) => s.revision);
   const assetMap = useAssetMap(assets);
 
   const refreshAssets = useCallback(
@@ -144,19 +143,29 @@ export function App() {
     }
   }, { topic: "changed" });
 
-  // POST api/pages/reload: a full reload (a new build), after saving what's unsaved; a refused save keeps the page as is
+  // POST api/pages/reload: a full reload (a new build); a page with unsaved edits keeps them and says so
   useBackendEvents((event: { world?: string }) => {
     if (event?.world && event.world !== packageName(getState().project.name)) return;
-    if (autosaveHeld) return;
     if (getState().revision === savedRevision) location.reload();
-    else save(false).finally(() => !autosaveHeld && location.reload());
+    else {
+      toast({
+        id: "reload-held",
+        title: "New version",
+        message: "World Builder was updated: Save your edits, then reload the page to get it",
+        tone: "warn",
+        durationMs: 0,
+      });
+    }
   }, { topic: "reload" });
 
-  // autosave: every change, one save at a time (changes made during a save go out with the next)
+  // edits go to disk only on Save: leaving with unsaved ones asks first
   useEffect(() => {
-    if (revision === 0) return;
-    autosave();
-  }, [revision]);
+    const warn = (e: BeforeUnloadEvent) => {
+      if (getState().revision !== savedRevision) e.preventDefault();
+    };
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, []);
 
   useSelectionReport();
   useCameraReport();
@@ -469,24 +478,26 @@ function openSaved(name: string) {
 
 // the revision last saved (or loaded): a newer one means edits not yet on the server
 let savedRevision = 0;
-// a save was refused (the world changed elsewhere and couldn't be merged): no autosave until the user picks
+// a save was refused (the world changed elsewhere and couldn't be merged): no merging saves until the user picks
 let autosaveHeld = false;
+// the Save button's unsaved mark follows savedRevision
+const savedListeners = new Set<() => void>();
+function setSaved(revision: number) {
+  savedRevision = revision;
+  savedListeners.forEach((listener) => listener());
+}
 
 function loadSaved(project: Project) {
   loadProject(project);
-  savedRevision = getState().revision;
+  setSaved(getState().revision);
   autosaveHeld = false;
 }
-
-const autosave = oneAtATime(() =>
-  autosaveHeld || getState().revision === savedRevision ? Promise.resolve() : save(false)
-);
 
 /** take the saved world as it is now (keeping the view and the selection) */
 function pullLatest(name: string) {
   return api.loadProject(name).then((project) => {
     refreshProject(project);
-    savedRevision = getState().revision;
+    setSaved(getState().revision);
     autosaveHeld = false;
   }).catch((e) => toast({ title: "Update", message: `${name}: ${e}`, tone: "danger" }));
 }
@@ -499,12 +510,12 @@ function save(announce: boolean) {
   const { project, revision } = getState();
   localStorageSet("dim-world-builder.project", project.name);
   return api.saveProject(project).then((r) => {
-    savedRevision = Math.max(savedRevision, revision);
+    setSaved(Math.max(savedRevision, revision));
     autosaveHeld = false;
     // edits made while it saved go out with the next save (and its merge)
     if (r.merged && getState().revision === revision) {
       refreshProject(r.merged);
-      savedRevision = getState().revision;
+      setSaved(getState().revision);
     }
     if (r.merged) {
       toast({
@@ -539,17 +550,22 @@ function save(announce: boolean) {
   });
 }
 
-/** the open world was changed through the API: take it live; with unsaved edits here, save them now (merged into it) */
+/** the open world was changed through the API: take it live; with unsaved edits here, keep them (Save merges them in) */
 function changedElsewhere(name: string) {
   if (autosaveHeld) return;
   if (getState().revision === savedRevision) {
     pullLatest(name);
     return;
   }
-  save(false);
+  toast({
+    id: "changed-elsewhere",
+    title: "Changed elsewhere",
+    message: `${name} was changed outside this page: Save adds your unsaved edits to it`,
+    tone: "warn",
+  });
 }
 
-/** save right away (autosave also does, a moment after each change); says where it went */
+/** the only way a page's edits reach disk; says where they went */
 function saveNow() {
   save(true);
 }
@@ -1072,14 +1088,33 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 function SaveMenu({ phone }: { phone: boolean }) {
   const [saveAs, setSaveAs] = useState(false);
+  const revision = useEditor((s) => s.revision);
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    const listener = () => rerender((n) => n + 1);
+    savedListeners.add(listener);
+    return () => void savedListeners.delete(listener);
+  }, []);
+  const unsaved = revision !== savedRevision;
   return (
     <>
       <ButtonGroup>
         {phone
-          ? <IconButton icon="check" label="Save" onClick={saveNow} data-testid="save" />
+          ? (
+            <span style={{ position: "relative", display: "inline-flex" }}>
+              <IconButton icon="check" label={unsaved ? "Save (unsaved edits)" : "Save"} onClick={saveNow} data-testid="save" data-unsaved={unsaved} />
+              {/* the unsaved mark: a dot on the corner */}
+              {unsaved && (
+                <span
+                  aria-hidden
+                  style={{ position: "absolute", top: 4, right: 4, width: 8, height: 8, borderRadius: 4, background: "currentColor", pointerEvents: "none" }}
+                />
+              )}
+            </span>
+          )
           : (
-            <Button icon="check" size="sm" onClick={saveNow} title="Save (⌘S)" data-testid="save">
-              Save
+            <Button icon="check" size="sm" onClick={saveNow} title="Save (⌘S)" data-testid="save" data-unsaved={unsaved}>
+              {unsaved ? "Save •" : "Save"}
             </Button>
           )}
         <Menu
