@@ -70,6 +70,8 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
       gridSize={120}
       grid={mode !== "view"}
       viewCube="top-right"
+      // the camera may look up from below the horizon (under a dock, a stair, a ramp)
+      freeOrbit
       onViewer={(viewer) => {
         // the view until a world is framed (not Scene3D's camera props: they land after, undoing the framing)
         viewer.controls.target.set(2, 0, 0);
