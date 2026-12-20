@@ -240,6 +240,7 @@ export class WorldStore {
       const made = await this.#madeFrom(imported);
       const id = made?.id ?? newImportId(imported.name);
       const meta = made?.meta ?? await this.prepareImport(id, imported.file);
+      if (!made) await this.#dropStale(id, meta);
       const nodes = new Map(meta.prims.map((p) => [p.prim, p.node]));
       imported.id = id;
       imported.file = meta.file;
@@ -287,6 +288,21 @@ export class WorldStore {
       }
     }
     return null;
+  }
+
+  /** imports made from the same file before it changed: nothing reuses them (a world reading one makes it anew) */
+  async #dropStale(id: string, made: ImportMeta) {
+    const entries = await Array.fromAsync(Deno.readDir(this.importsDir)).catch(() =>
+      [] as Deno.DirEntry[]
+    );
+    for (const entry of entries) {
+      if (entry.name === id) continue;
+      const meta = await Deno.readTextFile(`${this.importsDir}/${entry.name}/meta.json`)
+        .then((text) => JSON.parse(text) as ImportMeta).catch(() => null);
+      if (meta?.file === made.file && meta.stamp !== made.stamp && !meta.hidden.length) {
+        await Deno.remove(`${this.importsDir}/${entry.name}`, { recursive: true }).catch(() => {});
+      }
+    }
   }
 
   /** copy a USD file into this app's data as an import, with what the page draws it from */
