@@ -143,17 +143,18 @@ function CameraHeight() {
     cameraListeners.add(listener);
     return () => void cameraListeners.delete(listener);
   }, []);
-  const revision = useEditor((s) => s.revision);
-  // its range: the drawn world's bottom to as far again above its top (measured once per world change, not per move)
-  const bounds = useMemo(
-    () => (view.worldRoot ? new THREE.Box3().setFromObject(view.worldRoot) : new THREE.Box3()),
-    [view.worldRoot, revision],
-  );
+  // its range: the drawn world's bottom to as far again above its top, measured when grabbed (not on every move)
+  const bounds = useRef(new THREE.Box3());
+  const measure = () => {
+    if (view.worldRoot) bounds.current.setFromObject(view.worldRoot);
+  };
+  if (bounds.current.isEmpty()) measure();
   const camera = view.camera?.get();
-  if (!camera || bounds.isEmpty()) return null;
-  const height = bounds.max.z - bounds.min.z;
-  const low = Math.min(bounds.min.z, camera.eye[2]);
-  const high = Math.max(bounds.max.z + height, camera.eye[2]);
+  if (!camera || bounds.current.isEmpty()) return null;
+  const { min, max } = bounds.current;
+  const height = max.z - min.z;
+  const low = Math.min(min.z, camera.eye[2]);
+  const high = Math.max(max.z + height, camera.eye[2]);
   return (
     <input
       type="range"
@@ -163,7 +164,11 @@ function CameraHeight() {
       max={high}
       step={(high - low) / 1000}
       value={camera.eye[2]}
-      onPointerDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        measure();
+        rerender((n) => n + 1);
+      }}
       onChange={(e) => view.camera?.raise(Number(e.currentTarget.value) - camera.eye[2])}
       style={{
         position: "absolute",
