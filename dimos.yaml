@@ -469,6 +469,65 @@ provides:
                                     seed:
                                         type: number
                                         description: for playground (optional)
+        /api/splines/build:
+            post:
+                description: >-
+                    Build a spline network (roads with their lanes, paint, gutter or lip curbs, parking and bike lanes;
+                    sidewalks as their own network, joined to a road's curb back; junctions and plazas made from their
+                    arms) into one welded mesh per detail level. Body { splines (the network spec: paths with control
+                    points, kind, profile and width profiles; nodes; joins; attach), levels?, log? }. Returns { levels:
+                    { <level>: { meshes: [{ look, positions, uvs, ids, triangles, overlay }], triangles, vertices,
+                    open_edges } }, materials, log } (cooker/README_spline_builder.md)
+                x-when: you need the meshes of a world's roads and sidewalks, or to check that they join without seams
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    splines:
+                                        type: object
+                                        description: the network spec (a project's splines)
+                                    levels:
+                                        type: array
+                                        description: low | medium | high (default all)
+                                    log:
+                                        type: boolean
+                                        description: include the build's step log (default true)
+        /api/splines/check:
+            post:
+                description: >-
+                    A spline network's cracks and T-junctions per detail level: { <level>: { open_edges, triangles } };
+                    0 open edges is right
+                x-when: you changed a world's roads or sidewalks and want to know they still join without seams
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    splines:
+                                        type: object
+                                        description: the network spec
+        /api/splines/usd:
+            post:
+                description: >-
+                    Write a spline network alone as USD (a lod variant set, one mesh per look, materials bound) to path.
+                    Returns { out, levels: { <level>: triangles } }. A world's own network is written into its USD by
+                    every save and export
+                x-when: you need a network's roads and sidewalks as a USD file of their own
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    splines:
+                                        type: object
+                                        description: the network spec
+                                    path:
+                                        type: string
+                                        description: the .usda to write (absolute)
         /api/check:
             post:
                 description: >-

@@ -691,6 +691,13 @@ def _author_world(stage: Usd.Stage, desc: dict[str, Any], asset_layers: dict[str
     for imported in desc.get("imports", []):
         _author_import(stage, root.GetPath(), imported)
 
+    # roads and sidewalks (project.splines): their meshes per detail level and their ground's collision, generated
+    splines = (desc.get("project") or {}).get("splines")
+    if splines and splines.get("paths"):
+        from spline_builder.usd_author import author as author_splines
+
+        author_splines(stage, root.GetPath().AppendChild("splines"), splines)
+
 
 def _author_import(stage: Usd.Stage, root: Sdf.Path, imported: dict[str, Any]) -> None:
     """An imported file under the world, referenced; each item prim's move is an override, each removed prim inactive."""

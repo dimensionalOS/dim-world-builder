@@ -349,6 +349,33 @@ export interface Project {
   groups?: ItemGroup[];
   /** USD files brought in, whose prims are items of kind "usd" */
   usdImports?: UsdImport[];
+  /** roads and sidewalks as spline networks: built by the backend (POST /api/splines/build) and written into the
+   * world's USD (cooker/README_spline_builder.md) */
+  splines?: SplineNetwork;
+}
+
+/** a spline network's spec, as cooker/spline_builder/network.py builds it (the README has every field) */
+export interface SplineNetwork {
+  version: 1;
+  levels?: ("low" | "medium" | "high")[];
+  paths: SplinePath[];
+  nodes?: { id: string; at: [number, number]; radius?: number; arms: { path: string; end: "start" | "end" }[] }[];
+  joins?: { a: string; a_end: "start" | "end"; b: string; b_end: "start" | "end" }[];
+  attach?: { road: string; side: "right" | "left"; width: number; id?: string }[];
+}
+
+export interface SplinePath {
+  id: string;
+  kind: "road" | "sidewalk";
+  /** control points (x, y), a Catmull-Rom spline through them */
+  points: [number, number][];
+  /** one height, or one per control point */
+  z?: number | number[];
+  /** a road's { lanes, two_way, sides: [{ parking, bike, shoulder, curb: { kind: "gutter" | "lip", height } | null }] };
+   * a sidewalk's { width: [right, left], edges: [{ kind: "open" | "curb", height }] } */
+  profile: Record<string, unknown>;
+  /** width profiles: a band of a side, linear between keys along the path (meters) */
+  widths?: { at: number; side: 0 | 1; band?: "lane" | "parking" | "bike" | "shoulder" | "half"; value: number }[];
 }
 
 /** a remembered camera: where it looks from and at; `key` is its readable id and its Camera prim's name */

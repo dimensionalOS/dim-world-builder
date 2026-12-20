@@ -38,6 +38,11 @@
 //   GET  /files/library/<id>/<file>, /files/imports/<id>/<file>   private: mesh files
 //   GET  /files/usd/<import>/display.glb   private: an import's prims to draw
 //   GET  /files/images/<id>.<ext>    private: uploaded reference photos
+//   POST /api/splines/build          public: a spline network (roads, sidewalks) built: meshes per level, materials, step log, open edges
+//   POST /api/splines/check          public: a network's open edges (cracks, T-junctions) per level
+//   POST /api/splines/usd            public: a network written as USD (body: { splines, path })
+//   GET  /files/spline-materials/<file>   public: a spline material's texture
+//   (a world keeps its network as project.splines; saved and exported in its USD. cooker/README_spline_builder.md)
 
 import { newImportId, newItemId, WorldStore } from "./usd.ts";
 import { RustRender } from "./render.ts";
@@ -259,6 +264,50 @@ async function jobAfter<J extends { state: string; stage: string; progress?: num
     await waiting.promise;
   }
   return { ...job, seen: now() };
+}
+
+// ── spline networks (roads, sidewalks): cooker/spline_builder, run per request; the spec in, JSON out ──
+const splineMaterialsDir = Deno.env.get("DIM_WORLD_BUILDER_SPLINE_MATERIALS") ?? `${root}/assets/spline_materials`;
+
+/** run `python -m spline_builder.cli <args>` with the network spec on stdin: its JSON answer, or an error */
+async function splineCli(args: string[], spec: unknown): Promise<{ ok: boolean; code: number; value: unknown; error?: string }> {
+  const child = new Deno.Command(uvBinary(), {
+    args: ["run", "--frozen", "--project", cookerDir, "python", "-m", "spline_builder.cli", ...args],
+    cwd: cookerDir,
+    stdin: "piped",
+    stdout: "piped",
+    stderr: "piped",
+    env: { UV_PROJECT_ENVIRONMENT: `${dataDir}/cooker-venv` },
+  }).spawn();
+  const writer = child.stdin.getWriter();
+  await writer.write(new TextEncoder().encode(JSON.stringify(spec)));
+  await writer.close();
+  const output = await child.output();
+  const text = new TextDecoder().decode(output.stdout).trim();
+  // exit 2: built, with open edges (the answer says where); anything else not 0 failed
+  if (output.code !== 0 && output.code !== 2) {
+    const detail = new TextDecoder().decode(output.stderr).trim().split("\n").slice(-3).join(" ");
+    return { ok: false, code: output.code, value: null, error: detail };
+  }
+  return { ok: true, code: output.code, value: JSON.parse(text || "null") };
+}
+
+/** the materials per level and look (spline_materials/materials.json; texture files named relative to it), as URLs
+ * for the page or as paths on this machine (for USD) */
+async function splineMaterials(asPaths = false): Promise<Record<string, Record<string, Record<string, unknown>>>> {
+  const raw = await readJson<Record<string, Record<string, Record<string, unknown>>>>(`${splineMaterialsDir}/materials.json`, {});
+  const out: Record<string, Record<string, Record<string, unknown>>> = {};
+  for (const [level, looks] of Object.entries(raw)) {
+    out[level] = {};
+    for (const [look, spec] of Object.entries(looks)) {
+      const s: Record<string, unknown> = { ...spec };
+      for (const key of ["color", "normal", "roughness"]) {
+        if (typeof s[key] === "string") s[key] = asPaths ? `${splineMaterialsDir}/${s[key]}` : `files/spline-materials/${s[key]}`;
+      }
+      out[level][look] = s;
+    }
+  }
+  return out;
 }
 
 function uvBinary(): string {
@@ -1114,6 +1163,30 @@ async function api(request: Request, url: URL): Promise<Response | null> {
     const tolerance = Number(url.searchParams.get("tolerance")) || 0.02;
     return json({ name, ...await clipCheck(project, tolerance) });
   }
+  if (route === "POST /api/splines/build" || route === "POST /api/splines/check") {
+    const body = await request.json() as { splines?: Record<string, unknown>; levels?: string[]; log?: boolean };
+    if (!body.splines) return json({ error: "give { splines: <network spec> }" }, 400);
+    const check = route.endsWith("/check");
+    const args = check ? ["check"] : ["build", ...(body.log === false ? ["--no-log"] : [])];
+    if (body.levels?.length) args.push("--levels", body.levels.join(","));
+    const r = await splineCli(args, body.splines);
+    if (!r.ok) return json({ error: `the spline builder failed: ${r.error}` }, 500);
+    return json(check ? r.value : { ...(r.value as Record<string, unknown>), materials: await splineMaterials() });
+  }
+  if (route === "POST /api/splines/usd") {
+    const body = await request.json() as { splines?: Record<string, unknown>; path?: string };
+    if (!body.splines || !body.path) return json({ error: "give { splines, path }" }, 400);
+    await Deno.mkdir(dataDir, { recursive: true });
+    const mats = `${dataDir}/spline-materials-${crypto.randomUUID()}.json`;
+    await Deno.writeTextFile(mats, JSON.stringify(await splineMaterials(true)));
+    try {
+      const r = await splineCli(["usd", body.path, "--materials", mats], body.splines);
+      if (!r.ok) return json({ error: `the spline builder failed: ${r.error}` }, 500);
+      return json(r.value);
+    } finally {
+      await Deno.remove(mats).catch(() => {});
+    }
+  }
   if (route === "POST /api/check") {
     // a saved world by name, or a project as the page has it right now
     const body = await request.json() as { project?: Project; name?: string; tolerance?: number };
@@ -1456,6 +1529,9 @@ async function serve(request: Request): Promise<Response> {
       ? await (writing = writing.catch(() => {}).then(() => api(request, url))) as Response | null
       : await api(request, url);
     if (answer) return answer;
+    if (path.startsWith("/files/spline-materials/")) {
+      return await file(splineMaterialsDir, path.slice("/files/spline-materials/".length));
+    }
     if (path.startsWith("/files/library/")) {
       return await file(libraryDir, path.slice("/files/library/".length));
     }

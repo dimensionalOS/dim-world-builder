@@ -96,6 +96,15 @@ and asks before loading the new version. `GET|POST api/camera` reads or moves th
 `POST api/highlight` blinks items, `GET api/project/history` lists a world's last 50 versions. Items
 can carry `notes`.
 
+## Roads and sidewalks (spline networks)
+
+A world's roads and sidewalks are spline networks (`project.splines`): paths swept with a cross-section (a road's
+lanes, paint, gutter or lip curbs, parking and bike lanes; a sidewalk as its own network, joined to a road's curb
+back), junctions and plazas made from their arms, ends joined without seams, three detail levels. The backend
+builds them (`POST api/splines/build`, `api/splines/check`, `api/splines/usd`) and every save and export writes them
+into the world's USD (`/<world>/splines`: a lod variant per level, and collision). Code, spec and API:
+[cooker/README_spline_builder.md](cooker/README_spline_builder.md).
+
 ## Develop
 
 ```sh
