@@ -112,13 +112,20 @@ export function projectFromInspected(
   };
 }
 
-/** an import's record and one item per prim it offers, on a floor */
+/** how far to raise an import so its lowest point sits on the floor (not the floor through its middle) */
+export function liftToFloor(meta: ImportMeta): number {
+  const lows = meta.prims.map((p) => p.origin.position[2] + p.center[2] - p.size[2] / 2);
+  return lows.length ? -Math.min(...lows) : 0;
+}
+
+/** an import's record and one item per prim it offers, on a floor; `lift` (default: liftToFloor) raises them all */
 export function importItems(
   id: string,
   meta: ImportMeta,
   floor: string,
   elevation: number,
   newId: () => string,
+  lift: number = liftToFloor(meta),
 ): { record: UsdImport; items: Item[] } {
   const record: UsdImport = {
     id,
@@ -133,7 +140,7 @@ export function importItems(
     name: p.name,
     kind: "usd",
     floor,
-    position: [p.origin.position[0], p.origin.position[1], p.origin.position[2] - elevation],
+    position: [p.origin.position[0], p.origin.position[1], p.origin.position[2] - elevation + lift],
     rotation: p.origin.rotation,
     scale: [1, 1, 1],
     params: {

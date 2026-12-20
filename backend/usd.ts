@@ -258,10 +258,20 @@ export class WorldStore {
       // an import draws everything its file has: a prim with no item yet (new since, or empty when first imported) gets one
       const had = new Set([...imported.items.map((kept) => kept.prim), ...(imported.hidden ?? [])]);
       const floor = imported.items[0]?.item.floor ?? "ground";
-      const fresh = importItems(id, meta, floor, 0, newItemId).items;
+      // new prims sit as high as the ones already there (their lift), else on the floor at the import's lowest point
+      const kept = imported.items.find((k) => k.item.kind === "usd");
+      const lift = kept && kept.item.kind === "usd"
+        ? kept.position[2] - kept.item.params.origin.position[2]
+        : undefined;
+      const fresh = importItems(id, meta, floor, 0, newItemId, lift).items;
       for (const [k, p] of meta.prims.entries()) {
         if (had.has(p.prim)) continue;
-        imported.items.push({ item: fresh[k], position: p.origin.position, rotation: p.origin.rotation, prim: p.prim });
+        imported.items.push({
+          item: fresh[k],
+          position: p.origin.position,
+          rotation: p.origin.rotation,
+          prim: p.prim,
+        });
       }
     }
     const project = projectFromInspected(inspected, name);
@@ -290,14 +300,18 @@ export class WorldStore {
       if (!imported.file || imported.file.startsWith(`${this.importsDir}/`)) continue;
       const meta = await Deno.readTextFile(`${this.importsDir}/${imported.id}/meta.json`)
         .then((text) => JSON.parse(text) as ImportMeta).catch(() => null);
-      if (!meta || meta.stamp !== await this.worker.request<string>("stamp", { path: imported.file })) return false;
+      if (
+        !meta || meta.stamp !== await this.worker.request<string>("stamp", { path: imported.file })
+      ) return false;
     }
     return true;
   }
 
   async #madeFrom(imported: { file: string; stamp?: string | null }) {
     // reused only if made from the source files as they are now (the world's saved stamp may predate a change)
-    const current = await this.worker.request<string>("stamp", { path: imported.file }).catch(() => null);
+    const current = await this.worker.request<string>("stamp", { path: imported.file }).catch(() =>
+      null
+    );
     if (!current) return null;
     imported = { ...imported, stamp: current };
     const entries = await Array.fromAsync(Deno.readDir(this.importsDir)).catch(() =>
@@ -306,7 +320,9 @@ export class WorldStore {
     for (const entry of entries) {
       const meta = await Deno.readTextFile(`${this.importsDir}/${entry.name}/meta.json`)
         .then((text) => JSON.parse(text) as ImportMeta).catch(() => null);
-      if (meta && meta.stamp === imported.stamp && meta.file === imported.file && !meta.hidden.length) {
+      if (
+        meta && meta.stamp === imported.stamp && meta.file === imported.file && !meta.hidden.length
+      ) {
         return { id: entry.name, meta };
       }
     }
