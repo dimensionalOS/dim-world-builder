@@ -75,6 +75,7 @@ const side = (key: string, name: string, kind: string, structure: boolean) => ({
   name,
   kind,
   structure,
+  asImported: false,
 });
 export const CLIPS: Clip[] = [
   {

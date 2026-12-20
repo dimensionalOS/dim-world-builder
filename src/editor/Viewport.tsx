@@ -102,6 +102,7 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
         // touch, the same way: one finger pans, two pinch to zoom and twist/drag to orbit
         controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
         controls.screenSpacePanning = false;
+        followSurface(viewer);
         exposeForAutomation(viewer);
         // a resize (dragging a side panel's edge) clears the canvas and the view only redraws next frame: draw now,
         // before the page paints, so it doesn't flash (this observer runs after the viewer's own, which resized it)
@@ -934,6 +935,80 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
     };
   }, [viewer, objects]);
   return null;
+}
+
+/**
+ * uneven ground: the orbit pivot rides on the world's surface, not on the floor's flat height. A drag pivots on the
+ * surface under the view's center, and the wheel or a pinch zooms toward the surface under the pointer, slowing as
+ * it nears it, so a hill or a pit no longer stops the zoom early or lets it pass through.
+ */
+function followSurface(viewer: {
+  canvas: HTMLCanvasElement;
+  camera: THREE.PerspectiveCamera;
+  controls: unknown;
+}) {
+  const controls = viewer.controls as {
+    target: THREE.Vector3;
+    zoomToCursor: boolean;
+    update(): void;
+  };
+  controls.zoomToCursor = true;
+  const raycaster = new THREE.Raycaster();
+  const shown = (object: THREE.Object3D | null): boolean => {
+    for (; object; object = object.parent) {
+      if (!object.visible || object.userData.ghosted) return false;
+    }
+    return true;
+  };
+  // how far the surface under a screen point is, along that point's ray (the active floor's height when nothing's there)
+  const surfaceDistance = (clientX: number, clientY: number): number | null => {
+    const rect = viewer.canvas.getBoundingClientRect();
+    raycaster.setFromCamera(
+      new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      ),
+      viewer.camera,
+    );
+    const root = view.worldRoot;
+    if (root) {
+      root.updateMatrixWorld();
+      const hit = raycaster.intersectObject(root, true).find((h) => shown(h.object));
+      if (hit) return hit.distance;
+    }
+    const { floors, activeFloor } = getState().project;
+    const level = floors.find((f) => f.id === activeFloor)?.elevation ?? 0;
+    return raycaster.ray.distanceToPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -level));
+  };
+  // the pivot slides along the view's center line to that depth, so the picture doesn't move
+  const pivotAt = (distance: number | null) => {
+    if (distance === null || !(distance > viewer.camera.near)) return;
+    const along = controls.target.clone().sub(viewer.camera.position).normalize();
+    controls.target.copy(viewer.camera.position).addScaledVector(along, distance);
+    controls.update();
+  };
+  const center = () => {
+    const rect = viewer.canvas.getBoundingClientRect();
+    return surfaceDistance(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  };
+  const touches = new Map<number, { x: number; y: number }>();
+  const host = viewer.canvas.parentElement ?? viewer.canvas;
+  // capture, on the parent: these run before OrbitControls' own listeners on the canvas
+  host.addEventListener("pointerdown", (e) => {
+    if (e.target !== viewer.canvas) return;
+    if (e.pointerType === "touch") touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) {
+      // a pinch zooms toward the point between the fingers
+      const [a, b] = [...touches.values()];
+      pivotAt(surfaceDistance((a.x + b.x) / 2, (a.y + b.y) / 2));
+    } else pivotAt(center());
+  }, { capture: true });
+  const lift = (e: PointerEvent) => touches.delete(e.pointerId);
+  host.addEventListener("pointerup", lift, { capture: true });
+  host.addEventListener("pointercancel", lift, { capture: true });
+  host.addEventListener("wheel", (e) => {
+    if (e.target === viewer.canvas) pivotAt(surfaceDistance(e.clientX, e.clientY));
+  }, { capture: true, passive: true });
 }
 
 /** OrbitControls' leftover inertia (private fields), cleared so a placed camera doesn't drift on */

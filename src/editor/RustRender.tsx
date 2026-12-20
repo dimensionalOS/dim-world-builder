@@ -28,8 +28,11 @@ export function RustRender() {
       const camera = view.camera?.get();
       // opened 0: the placeholder world the page starts with, never saved, so usdcam has no scene to draw
       if (!target || !camera || !getState().opened) return;
-      const width = target.clientWidth;
-      const height = target.clientHeight;
+      // in device pixels (up to 2 per CSS pixel, as the editor's own detail levels count them): a phone gets a sharp
+      // picture, and usdcam swaps in a model's coarser version only when it really is that small on screen
+      const scale = Math.min(2, globalThis.devicePixelRatio || 1);
+      const width = Math.round(target.clientWidth * scale);
+      const height = Math.round(target.clientHeight * scale);
       if (!width || !height) return;
       setState("rendering…");
       const response = await fetch("api/internal/render", {
