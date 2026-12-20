@@ -56,6 +56,7 @@ import {
   addItem,
   addItems,
   duplicateItem,
+  edit,
   getState,
   removeFloor,
   removeItem,
@@ -173,12 +174,55 @@ export function LibraryPanel({ assets, onImport }: { assets: MeshAsset[]; onImpo
   const entries = useMemo(() => assetEntries(assets), [assets]);
   return (
     <div style={section} data-testid="add-panel">
+      <ImportHeights />
       <Palette entries={entries} search>
         <Button icon="upload" onClick={onImport} data-testid="import-open">
           Import a model (GLB, OBJ, USD)…
         </Button>
       </Palette>
     </div>
+  );
+}
+
+/** a height slider per imported USD scene: moves all its prims up or down together (its z as imported is 0) */
+function importedZ(item: Item): number {
+  return item.kind === "usd" ? item.params.origin.position[2] : 0;
+}
+
+function ImportHeights() {
+  const imports = useEditor((s) => s.project.usdImports ?? []);
+  const items = useEditor((s) => s.project.items);
+  if (!imports.length) return null;
+  return (
+    <>
+      {imports.map((imported) => {
+        const first = items.find((i) => i.kind === "usd" && i.params.import === imported.id);
+        if (!first) return null;
+        const lift = first.position[2] - importedZ(first);
+        return (
+          <Field key={imported.id} label={`${imported.name}: height (m)`}>
+            <Slider
+              value={lift}
+              min={-30}
+              max={30}
+              step={0.05}
+              aria-label={`${imported.name} height`}
+              data-testid={`import-height-${imported.id}`}
+              format={(v: number) => `${Number(v.toFixed(2))} m`}
+              onChange={(v: number) =>
+                edit((project) => ({
+                  ...project,
+                  items: project.items.map((i) =>
+                    i.kind === "usd" && i.params.import === imported.id
+                      ? { ...i, position: [i.position[0], i.position[1], importedZ(i) + v] }
+                      : i
+                  ),
+                }), `import-height-${imported.id}`)}
+            />
+          </Field>
+        );
+      })}
+    </>
   );
 }
 
