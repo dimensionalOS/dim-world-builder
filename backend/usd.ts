@@ -255,6 +255,14 @@ export class WorldStore {
           node: nodes.get(kept.prim) ?? kept.item.params.node,
         };
       }
+      // an import draws everything its file has: a prim with no item yet (new since, or empty when first imported) gets one
+      const had = new Set([...imported.items.map((kept) => kept.prim), ...(imported.hidden ?? [])]);
+      const floor = imported.items[0]?.item.floor ?? "ground";
+      const fresh = importItems(id, meta, floor, 0, newItemId).items;
+      for (const [k, p] of meta.prims.entries()) {
+        if (had.has(p.prim)) continue;
+        imported.items.push({ item: fresh[k], position: p.origin.position, rotation: p.origin.rotation, prim: p.prim });
+      }
     }
     const project = projectFromInspected(inspected, name);
     if (inspected.others.length) {
