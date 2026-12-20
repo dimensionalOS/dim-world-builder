@@ -32,12 +32,12 @@
             # usdcam (crates.io, github.com/jeff-hykin/usdcam): the Rust render of a world's USD from the editor's camera
             usdcamFor = pkgs: let rust = nixpkgs-rust.legacyPackages.${pkgs.stdenv.hostPlatform.system}; in rust.rustPlatform.buildRustPackage rec {
                 pname = "usdcam";
-                version = "0.1.0";
+                version = "0.1.6";
                 src = pkgs.fetchFromGitHub {
                     owner = "jeff-hykin";
                     repo = "usdcam";
                     rev = "v${version}";
-                    hash = "sha256-d+WulEIX+R6X3akMm3w4XQEMVN4ahBjKCKYjTvtrHpg=";
+                    hash = "sha256-XsK8PEHjJTpHma83F7hnDVqzDyK8UFCqKMgHOy+s3V4=";
                 };
                 cargoLock.lockFile = "${src}/Cargo.lock";
                 doCheck = false;
