@@ -194,13 +194,13 @@ function importedZ(item: Item): number {
 // one empty list, so a world without imports selects the same value every render (a new [] re-renders forever)
 const NO_IMPORTS: UsdImport[] = [];
 
-function ImportHeights() {
+function ImportHeights({ only }: { only?: string }) {
   const imports = useEditor((s) => s.project.usdImports ?? NO_IMPORTS);
   const items = useEditor((s) => s.project.items);
   if (!imports.length) return null;
   return (
     <>
-      {imports.map((imported) => {
+      {imports.filter((imported) => !only || imported.id === only).map((imported) => {
         const first = items.find((i) => i.kind === "usd" && i.params.import === imported.id);
         if (!first) return null;
         const lift = first.position[2] - importedZ(first);
@@ -1541,6 +1541,8 @@ export function Inspector({ assets }: { assets: MeshAsset[] }) {
       >
         Drop onto what's below
       </Button>
+      {/* an imported scene's prim: its whole scene's height slider */}
+      {item.kind === "usd" && typeof item.params.import === "string" && <ImportHeights only={item.params.import} />}
       <Field label="Rotation (yaw)">
         <NumberInput
           value={deg(toYaw(item.rotation))}
