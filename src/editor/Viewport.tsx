@@ -315,6 +315,11 @@ function exposeForAutomation(viewer: {
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
         return (performance.now() - start) / frames;
       },
+      /** the drawn world's bounds [min, max] and how many items it holds */
+      worldBounds() {
+        const box = view.worldRoot ? new THREE.Box3().setFromObject(view.worldRoot) : new THREE.Box3();
+        return { min: box.min.toArray(), max: box.max.toArray(), items: view.worldRoot?.children.length ?? 0 };
+      },
       /** an item's origin (its base) on screen */
       itemOnScreen(id: string): [number, number] | null {
         const object = view.worldRoot?.children.find((o) => o.userData.itemId === id);
