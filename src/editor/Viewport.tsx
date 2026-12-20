@@ -68,7 +68,8 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
     <CameraHeight />
     <Scene3D
       fixedFrame="world"
-      style={{ position: "absolute", inset: 0 }}
+      // every touch on the view is the 3D camera's, never the page's own pinch zoom
+      style={{ position: "absolute", inset: 0, touchAction: "none" }}
       gridSize={120}
       grid={mode !== "view"}
       viewCube="top-right"

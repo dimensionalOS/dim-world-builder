@@ -8,7 +8,7 @@ export function usePhone() {
 
 /** phone sizes: every control at least 40px tall (dimos-react's control heights), no sideways page scroll */
 export const layoutCss = `
-.dwb-phone { --dr-control-h: 40px; --dr-control-h-sm: 40px; overflow: hidden; touch-action: manipulation; }
+.dwb-phone { --dr-control-h: 40px; --dr-control-h-sm: 40px; overflow: hidden; touch-action: pan-x pan-y; }
 .dwb-phone .dr-tabs__item, .dwb-phone .dr-segmented__item { min-height: 40px; }
 .dwb-phone .dr-toggle { min-height: 40px; }
 .dwb-edge { position: absolute; top: 0; bottom: 0; width: 10px; cursor: col-resize; touch-action: none; z-index: 5; }
