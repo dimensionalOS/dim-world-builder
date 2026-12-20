@@ -25,6 +25,8 @@ function base(item: Item): string {
 /** the next free `<base>_<n>` among the keys already used */
 export function nextKey(item: Item, used: Set<string>): string {
   const b = base(item);
+  // an imported prim's name already says which one it is (hydrant_obj0078): kept bare while free
+  if (item.kind === "usd" && !used.has(b)) return b;
   for (let n = 1;; n++) {
     const key = `${b}_${n}`;
     if (!used.has(key)) return key;

@@ -252,6 +252,9 @@ describe("USD imports", () => {
     ]]]);
     // an imported prim is the file's, not a body World Builder writes
     expect(desc.bodies.some((b) => b.item?.kind === "usd")).toBe(false);
+    // its key is its prim's name while free (hydrant_obj0078, not hydrant_obj0078_1)
+    const keyed = keyedProject({ ...project, items: [...items, { ...items[0], id: "again" }] }).items;
+    expect(keyed.filter((i) => i.kind === "usd").map((i) => i.key)).toEqual(["desk", "chair", "desk_1"]);
   });
 });
 
