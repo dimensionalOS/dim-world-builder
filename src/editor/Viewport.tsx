@@ -1019,9 +1019,9 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
 }
 
 /**
- * uneven ground: the orbit pivot rides on the world's surface, not on the floor's flat height. A drag pivots on the
- * surface under the view's center, and the wheel or a pinch zooms toward the surface under the pointer, slowing as
- * it nears it, so a hill or a pit no longer stops the zoom early or lets it pass through.
+ * uneven ground: an orbit pivots on the surface under the view's center, and the wheel or a pinch zooms toward the
+ * surface under the pointer, slowing as it nears it, so a hill or a pit no longer stops the zoom early or lets it pass
+ * through. A pan moves as fast as the camera is high above the active floor, whatever the drag starts on.
  */
 function followSurface(viewer: {
   canvas: HTMLCanvasElement;
@@ -1068,6 +1068,12 @@ function followSurface(viewer: {
     controls.target.copy(viewer.camera.position).addScaledVector(along, distance);
     controls.update();
   };
+  // a pan's speed follows the pivot's distance: put it as far as the camera is above the active floor, whatever is under the view
+  const floorHeight = (): number => {
+    const { floors, activeFloor } = getState().project;
+    const level = floors.find((f) => f.id === activeFloor)?.elevation ?? 0;
+    return Math.abs(viewer.camera.position.z - level);
+  };
   const center = () => {
     const rect = viewer.canvas.getBoundingClientRect();
     return surfaceDistance(rect.left + rect.width / 2, rect.top + rect.height / 2);
@@ -1082,7 +1088,8 @@ function followSurface(viewer: {
       // a pinch zooms toward the point between the fingers
       const [a, b] = [...touches.values()];
       pivotAt(surfaceDistance((a.x + b.x) / 2, (a.y + b.y) / 2));
-    } else pivotAt(center());
+    } else if (e.button === 0 && !e.shiftKey && touches.size <= 1) pivotAt(floorHeight());
+    else pivotAt(center());
   }, { capture: true });
   const lift = (e: PointerEvent) => touches.delete(e.pointerId);
   host.addEventListener("pointerup", lift, { capture: true });
