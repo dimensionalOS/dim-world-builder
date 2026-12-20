@@ -18,6 +18,8 @@ export interface ClipSide {
   name: string;
   kind: string | null;
   structure: boolean;
+  /** an imported prim still where its scene put it */
+  asImported: boolean;
 }
 
 export interface Clip {
@@ -47,6 +49,14 @@ export function isStructure(item: Item | undefined, kind: string | null = null):
 }
 
 /** each clip with its severity and a one-line message */
+/** how far (m) an imported prim's surface can have gone from where its scene put it: its shift, turn and growth */
+function movedBy(item: Item): number {
+  const reach = Math.max(...((item.params as { size?: number[] }).size ?? [0])) / 2;
+  const turn = 2 * Math.hypot(item.rotation[0], item.rotation[1], item.rotation[2]);
+  const grow = Math.max(...item.scale.map((s) => Math.abs(s - 1)));
+  return Math.hypot(...item.position) + (turn + grow) * reach;
+}
+
 export function classifyClips(project: Project, raw: RawClip[]): Clip[] {
   const byKey = new Map(keyedProject(project).items.map((i) => [i.key, i]));
   const side = (s: RawClip["a"]): ClipSide => {
@@ -57,6 +67,7 @@ export function classifyClips(project: Project, raw: RawClip[]): Clip[] {
       name: s.name,
       kind: s.kind,
       structure: isStructure(item, s.kind),
+      asImported: item?.kind === "usd" && movedBy(item) <= TOUCHING_M,
     };
   };
   return raw.map((clip) => {
@@ -65,7 +76,11 @@ export function classifyClips(project: Project, raw: RawClip[]): Clip[] {
     const named = (s: ClipSide) => `${s.name} (${s.key})`;
     let severity: Clip["severity"];
     let message: string;
-    if (a.structure && b.structure) {
+    if (a.asImported && b.asImported) {
+      // the imported scene's own layout: nothing World Builder did
+      severity = "expected";
+      message = `ok: ${named(a)} meets ${named(b)} (as the imported scene has them)`;
+    } else if (a.structure && b.structure) {
       severity = "expected";
       message = `ok: ${named(a)} meets ${named(b)} (structure meeting structure is expected)`;
     } else if (a.structure || b.structure) {

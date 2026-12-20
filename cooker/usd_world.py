@@ -1416,7 +1416,7 @@ def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02
     import mujoco
     import mujoco._usd  # noqa: F401  (MuJoCo's USD reader)
 
-    spec = mujoco.MjSpec.from_file(str(scene))
+    spec = mujoco.MjSpec.from_file(_collision_only(str(scene)))
     spec.option.gravity = [0, 0, 0]
     root = Usd.Stage.Open(str(scene)).GetDefaultPrim().GetPath()
     # owners name prims under the root with World Builder's names; the scene has them as USD prim names
@@ -1456,7 +1456,13 @@ def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02
         copy.name = f"clip::{geom.name}"
         copy.margin = max(float(copy.margin), reach)
         copy.pos, copy.quat = world
-        spec.delete(geom)
+        # switched off, not deleted: each MjSpec delete rebuilds the spec's lists, so thousands of them took minutes
+        geom.contype = 0
+        geom.conaffinity = 0
+    # contacts need no texture coordinates (and a visual mesh's face-varying ones fail MuJoCo's compile)
+    for mesh in spec.meshes:
+        mesh.usertexcoord = []
+        mesh.userfacetexcoord = []
     # nothing is simulated: every body gets a stand-in inertia (one whose geoms moved out has none of its own)
     for body in spec.bodies:
         if body.name != "world":
@@ -1500,6 +1506,46 @@ def clips(scene: str, owners: dict[str, dict[str, Any]], tolerance: float = 0.02
     found = sorted(pairs.values(), key=lambda clip: -float(clip["depth_m"]))
     gaps = sorted(near.values(), key=lambda gap: float(gap["gap_m"]))
     return {"tolerance_m": tolerance, "clips": found, **({"reach_m": reach, "gaps": gaps} if reach > 0 else {})}
+
+
+def _collision_only(scene: str) -> str:
+    """A layer beside ``scene`` that has it with every subtree holding no collider deactivated: what a contact check reads
+    (a street's visual meshes were tens of thousands of geoms and most of the time)."""
+    stage = Usd.Stage.Open(scene)
+    hidden: list[Sdf.Path] = []
+    # an instance is as its prototype, which many share: each is looked into once
+    prototypes: dict[Sdf.Path, bool] = {}
+
+    def holds(prim: Usd.Prim) -> bool:
+        if prim.HasAPI(UsdPhysics.CollisionAPI):
+            return True
+        return any(holds(child) for child in prim.GetChildren())
+
+    def colliders(prim: Usd.Prim) -> bool:
+        if prim.HasAPI(UsdPhysics.CollisionAPI):
+            return True
+        if prim.IsInstance():
+            prototype = prim.GetPrototype()
+            if prototype.GetPath() not in prototypes:
+                prototypes[prototype.GetPath()] = holds(prototype)
+            return prototypes[prototype.GetPath()]
+        children = prim.GetChildren()
+        found = [colliders(child) for child in children]
+        if any(found):
+            hidden.extend(child.GetPath() for child, kept in zip(children, found) if not kept)
+            return True
+        return False
+
+    for top in stage.GetPseudoRoot().GetChildren():
+        if not colliders(top):
+            hidden.append(top.GetPath())
+    out = str(Path(scene).with_name(Path(scene).stem + "_collision.usda"))
+    layer = Sdf.Layer.CreateAnonymous(".usda")
+    layer.subLayerPaths.append(scene)
+    for path in hidden:
+        Sdf.CreatePrimInLayer(layer, path).active = False
+    layer.Export(out)
+    return out
 
 
 def _geom_world(spec: Any, geom: Any, parent: Any) -> tuple[list[float], list[float]]:
