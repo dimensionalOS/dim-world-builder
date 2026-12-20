@@ -136,7 +136,7 @@ class WalkProfile:
 ROUND_OFF = 0.02  # the curb's back edge rounded over 2 cm (as road_kit's ROUND_R)
 
 
-def along_network(pool, hosts, profile_for, level, error=None, t=1.0, name="walk", level_z=None):
+def along_network(pool, hosts, profile_for, level, error=None, t=1.0, name="walk", level_z=None, weld_xy=0.0):
     """A sidewalk network laid along another network's hard edges (a road's curb backs): hosts is a list of
     (ids, xyz, side) columns in order along the edge (a street's side, the junction corner it runs into, the next
     street's side), side +1 when the walk lies on the column's left. Columns that share their end vertex are one
@@ -163,7 +163,7 @@ def along_network(pool, hosts, profile_for, level, error=None, t=1.0, name="walk
         cnt = {kk: [max(c[kk][i] for c in cs) for i in range(len(cs[0][kk]))] for kk in cs[0]}  # the widest row's
         sec0 = at(0.0).section(level, cnt)
         col = [q[0] for q in sec0].index("R_edge")
-        st = extrude_along(xyz, lambda s_, a=at, c=cnt: a(s_).section(level, c), level, name=f"{name}{k}", side=side, edge_col=col, level_z=level_z)
+        st = extrude_along(xyz, lambda s_, a=at, c=cnt: a(s_).section(level, c), level, name=f"{name}{k}", side=side, edge_col=col, level_z=level_z, weld_xy=weld_xy)
         if error is not None:
             st["xyz"] = [error(k, r) for r in st["xyz"]]
         st["host_ids"] = [ids[i] for i in st["kept"]]

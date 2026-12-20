@@ -241,18 +241,22 @@ def extrude(path, section_at, level, z_base, name="segment", z_row=None, station
     return {"name": name, "path": path, "s": S, "s0": s0, "names": names, "looks": looks, "offs": offs, "xyz": xyz, "ids": None, "moved": [0.0, 0.0]}
 
 
-def extrude_along(host_xyz, section_at, level, name="along", side=1, edge_col=0, level_z=None, rise_run=1.2):
+def extrude_along(host_xyz, section_at, level, name="along", side=1, edge_col=0, level_z=None, rise_run=1.2, weld_xy=0.0):
     """A strip laid along another network's edge (a sidewalk on a curb's back): its path is that edge's own points,
     a row at each (so its edge column is those vertices: emit(..., share=(edge_col, host ids[kept]))), the section's
     offsets measured from the edge toward `side` (+1 the path's left, -1 its right), heights the edge's plus the
     section's own over its edge point. Repeated host points are dropped (strip["kept"]: the host indices used).
     level_z(xy) -> the strip's own level there (a sidewalk's at its curb's full height): where the host edge has been
     lowered (a curb ramp), the strip climbs back from it to its own level over rise_run (ADA 1:12 for a 10 cm curb
-    over 1.2 m), a smoothstep across, so the walk dips into the ramp and its flares and is level elsewhere."""
+    over 1.2 m), a smoothstep across, so the walk dips into the ramp and its flares and is level elsewhere. weld_xy: a
+    far point that close to the last row's is that point (the caller's plan tolerance)."""
     H = np.asarray(host_xyz, float)
     keep = [0] + [i for i in range(1, len(H)) if np.linalg.norm(H[i, :2] - H[i - 1, :2]) > 1e-4]
     H = H[keep]
     path = Path2(H[:, :2])
+    # a closed edge (a block's curb backs all the way round): the first and last rows are one row, their normal
+    # across the joint, so the strip closes on itself (the pool welds the two rows by position)
+    closed = len(H) > 3 and np.linalg.norm(H[0, :2] - H[-1, :2]) < 1e-4
     names, looks, offs, xyz, curves, seen_xy = None, None, [], [], {}, {}
     for i, s in enumerate(path.s):
         sec = section_at(s)
@@ -260,8 +264,8 @@ def extrude_along(host_xyz, section_at, level, name="along", side=1, edge_col=0,
         looks = [q[3] for q in sec]
         o = np.array([q[1] for q in sec])
         rel = np.array([q[2] for q in sec]) - sec[edge_col][2]
-        a = H[max(i - 1, 0), :2]
-        b = H[min(i + 1, len(H) - 1), :2]
+        a = H[i - 1, :2] if i > 0 else (H[-2, :2] if closed else H[0, :2])
+        b = H[i + 1, :2] if i < len(H) - 1 else (H[1, :2] if closed else H[-1, :2])
         nrm = left(unit(b - a)) * side  # across the mean of the vertex's two edges
         d = np.abs(o - o[edge_col])
         w = float(d.max())
@@ -279,6 +283,14 @@ def extrude_along(host_xyz, section_at, level, name="along", side=1, edge_col=0,
             from shapely.ops import nearest_points
 
             far = np.array(nearest_points(curves[key], Point(*far))[0].coords[0])
+        if xyz and w > 1e-6:
+            # a width that changes where rows converge (inside a bend) can send this row's far point behind the last
+            # one's: the quad between them would fold over, so the row fans to the last far point instead
+            Hp, Fp = H[i - 1, :2], xyz[-1][int(np.argmax(np.abs(offs[-1] - offs[-1][edge_col])))][:2]
+            cr = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+            # (and one within weld_xy of it is that point: fans at slightly different widths meet in one corner)
+            if side * cr(Hp, H[i, :2], far) <= 0 or side * cr(Hp, far, Fp) < 0 or np.linalg.norm(far - Fp) < weld_xy:
+                far = Fp.copy()
         xy = H[i, :2][None] + (d / max(w, 1e-9))[:, None] * (far - H[i, :2])[None]
         z = H[i, 2] + rel
         if level_z is not None:
@@ -295,6 +307,8 @@ def extrude_along(host_xyz, section_at, level, name="along", side=1, edge_col=0,
                 seen_xy[k_] = z[q]
         xyz.append(np.c_[xy, z])
         offs.append(o)
+    if closed and len(xyz[0]) == len(xyz[-1]):
+        xyz[-1], offs[-1] = xyz[0].copy(), offs[0].copy()
     return {"name": name, "path": path, "s": path.s.copy(), "s0": 0.0, "names": names, "looks": looks, "offs": offs, "xyz": xyz,
             "ids": None, "moved": [0.0, 0.0], "kept": keep}
 
