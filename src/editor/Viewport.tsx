@@ -1502,8 +1502,29 @@ function Gizmo() {
       members.current = several.map((object) => ({ object, start: object.matrix.clone() }));
       attach(pivot.current);
     } else if (target && !drawing) {
-      members.current = [];
-      attach(target);
+      // an item whose origin lies outside its own shape (an imported scene's prim sits at the scene's origin) gets
+      // the gizmo at its shape's centre, on a pivot it follows, so the gizmo is on the thing and in view
+      const box = new THREE.Box3().setFromObject(target);
+      const center = box.isEmpty() ? null : box.getCenter(new THREE.Vector3());
+      const radius = box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length() / 2;
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(
+        new THREE.Matrix4().multiplyMatrices(viewer.camera.projectionMatrix, viewer.camera.matrixWorldInverse),
+      );
+      const origin = target.getWorldPosition(new THREE.Vector3());
+      if (center && (origin.distanceTo(center) > radius || !frustum.containsPoint(origin))) {
+        // a shape bigger than the view (a whole street): the point of it nearest what the camera looks at
+        const at = frustum.containsPoint(center)
+          ? center
+          : box.clampPoint((viewer.controls as unknown as { target: THREE.Vector3 }).target, new THREE.Vector3());
+        pivot.current.position.copy(at);
+        pivot.current.quaternion.identity();
+        pivot.current.scale.set(1, 1, 1);
+        members.current = [{ object: target, start: target.matrix.clone() }];
+        attach(pivot.current);
+      } else {
+        members.current = [];
+        attach(target);
+      }
     } else {
       controls.detach();
       pose.enabled = false;
