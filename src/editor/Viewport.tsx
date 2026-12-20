@@ -181,6 +181,7 @@ function CameraHeight() {
         height: "50%",
         zIndex: 2,
         writingMode: "vertical-lr",
+        touchAction: "none",
         direction: "rtl",
         accentColor: "var(--dimos-desktop--primary--fg--info, currentColor)",
       }}
