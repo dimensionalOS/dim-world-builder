@@ -270,11 +270,15 @@ function exposeForAutomation(viewer: {
         const object = view.worldRoot?.children.find((o) => o.userData.itemId === id);
         if (!object) return null;
         viewer.camera.updateMatrixWorld();
-        const origin = object.getWorldPosition(new THREE.Vector3());
+        // what the gizmo is on: the item, or the pivot it follows
+        const gizmo = (globalThis as unknown as { dimWorldBuilderGizmo?: { controls: TransformControls; pose: PoseGizmo } })
+          .dimWorldBuilderGizmo;
+        const handle = (gizmo?.pose.enabled ? gizmo.pose.handle : gizmo?.controls.object) ?? object;
+        const origin = handle.getWorldPosition(new THREE.Vector3());
         const factor = origin.distanceTo(viewer.camera.position) *
           Math.min(1.9 * Math.tan((Math.PI * viewer.camera.fov) / 360) / viewer.camera.zoom, 7) / 4;
         const offset = new THREE.Vector3(...local).applyQuaternion(
-          object.getWorldQuaternion(new THREE.Quaternion()),
+          handle.getWorldQuaternion(new THREE.Quaternion()),
         )
           .multiplyScalar(factor);
         return toScreen(origin.add(offset));
@@ -866,6 +870,7 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
       while (node && !node.userData.itemId) node = node.parent;
       // Shift adds to the selection (an empty click keeps it); Alt picks one member out of its group
       if (!node && e.shiftKey) return;
+      lastPick = node && hit ? { id: node.userData.itemId as string, point: hit.point.clone() } : null;
       select(node ? (node.userData.itemId as string) : null, { add: e.shiftKey, member: e.altKey });
     };
     const ndcOf = (e: MouseEvent) => {
@@ -898,6 +903,7 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
         target = sphere.center;
         const halfFov = THREE.MathUtils.degToRad(viewer.camera.fov) / 2;
         distance = Math.max(1.2, (sphere.radius / Math.sin(halfFov)) * 1.2);
+        lastPick = { id: under.object.userData.itemId as string, point: under.point.clone() };
         select(under.object.userData.itemId as string);
       } else {
         raycaster.setFromCamera(ndcOf(e), viewer.camera);
@@ -1164,6 +1170,9 @@ function applyScale(item: Item, raw: Vec3): Item {
 }
 
 const round = (v: number, step = 0.05) => Math.max(step, Math.round(v / step) * step);
+
+/** where the last click landed on the item it selected, for a gizmo that can't sit at the item's origin */
+let lastPick: { id: string; point: THREE.Vector3 } | null = null;
 
 /** translate / rotate / scale handles on the selected item; commits once per drag (one undo step) */
 /** the selection outline: white lines on each selected mesh's creases and silhouette-making edges */
@@ -1512,10 +1521,16 @@ function Gizmo() {
       );
       const origin = target.getWorldPosition(new THREE.Vector3());
       if (center && (origin.distanceTo(center) > radius || !frustum.containsPoint(origin))) {
-        // a shape bigger than the view (a whole street): the point of it nearest what the camera looks at
-        const at = frustum.containsPoint(center)
+        // where the click landed on it, else (picked from a list) its centre, else where the view's centre meets it
+        const look = new THREE.Raycaster();
+        look.setFromCamera(new THREE.Vector2(0, 0), viewer.camera);
+        const picked = lastPick && lastPick.id === target.userData.itemId ? lastPick.point : null;
+        const at = picked
+          ? picked
+          : frustum.containsPoint(center)
           ? center
-          : box.clampPoint((viewer.controls as unknown as { target: THREE.Vector3 }).target, new THREE.Vector3());
+          : look.intersectObject(target, true)[0]?.point ??
+            box.clampPoint((viewer.controls as unknown as { target: THREE.Vector3 }).target, new THREE.Vector3());
         pivot.current.position.copy(at);
         pivot.current.quaternion.identity();
         pivot.current.scale.set(1, 1, 1);
