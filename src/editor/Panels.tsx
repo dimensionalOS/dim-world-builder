@@ -51,6 +51,7 @@ import type {
   Vec3,
 } from "../world/types.ts";
 import { assetEntries, BUILT_IN, type PaletteEntry, view } from "./palette.ts";
+import { usePhone } from "./Layout.tsx";
 import {
   addFloor,
   addItem,
@@ -1470,9 +1471,12 @@ export function Inspector({ assets }: { assets: MeshAsset[] }) {
   const pickedFloor = useEditor((s) =>
     s.project.floors.find((f) => f.id === s.project.activeFloor)
   );
+  // a phone has no left panel in view: the imports' heights also sit here, under Inspect
+  const phone = usePhone();
   if (!selected || !item) {
     return (
       <div style={section}>
+        {phone && <ImportHeights />}
         <Text small muted>
           Select something to edit it. T / R / S / E: move, rotate, scale, extend · Delete: remove ·
           Ctrl+D: duplicate · Ctrl+Z: undo.
