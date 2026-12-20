@@ -707,7 +707,8 @@ def _author_import(stage: Usd.Stage, root: Sdf.Path, imported: dict[str, Any]) -
     if correction != Gf.Matrix4d(1.0):
         holder.AddTransformOp().Set(correction)
     holder.GetPrim().GetReferences().AddReference(imported["file"])
-    _custom(holder.GetPrim(), "import", {k: imported.get(k) for k in ("id", "name", "correction", "hidden", "prims")})
+    # moves "outer": each item's move is an op of its own outside the file's pose (older files baked the whole pose)
+    _custom(holder.GetPrim(), "import", {**{k: imported.get(k) for k in ("id", "name", "correction", "hidden", "prims")}, "moves": "outer"})
     source = Usd.Stage.Open(imported["file"], Usd.Stage.LoadAll)
     source_root = source.GetDefaultPrim() or next(iter(source.GetPseudoRoot().GetChildren()), None)
     kept = {item["prim"]: item for item in imported.get("items", [])}
@@ -729,16 +730,19 @@ def _author_import(stage: Usd.Stage, root: Sdf.Path, imported: dict[str, Any]) -
         origin = params.get("origin", {})
         m_origin = _rigid(origin.get("position", [0, 0, 0]), origin.get("rotation", [0, 0, 0, 1]))
         m_item = _scale(item.get("scale", [1, 1, 1])) * _rigid(item["pos"], item["quat"])
-        moved = original * m_origin.GetInverse() * m_item
-        if _close(moved, original):
+        delta = m_origin.GetInverse() * m_item
+        if _close(original * delta, original):
             continue
-        parent_world = UsdGeom.XformCache().GetParentToWorldTransform(source_prim) * correction
-        local = moved * parent_world.GetInverse()
         xformable = UsdGeom.Xformable(target)
         if not xformable:
             continue
-        xformable.ClearXformOpOrder()
-        xformable.AddTransformOp(opSuffix="dim_world_builder").Set(local)
+        # the move as an op outside the prim's own ones (first in order), so a later change to the file's own pose
+        # still shows: a baked whole pose kept every prim where the file had it when this was written
+        parent_world = UsdGeom.XformCache().GetParentToWorldTransform(source_prim) * correction
+        own = xformable.GetOrderedXformOps()
+        op = xformable.AddTransformOp(opSuffix=WB)
+        op.Set(parent_world * delta * parent_world.GetInverse())
+        xformable.SetXformOpOrder([op, *own], xformable.GetResetXformStack())
 
 
 def _close(a: Gf.Matrix4d, b: Gf.Matrix4d, tolerance: float = 1e-6) -> bool:
@@ -816,6 +820,7 @@ def inspect(path: str) -> dict[str, Any]:
         except (TypeError, ValueError):
             project = None
     cache = UsdGeom.XformCache()
+    elevations = {f.get("id"): float(f.get("elevation", 0)) for f in (project or {}).get("floors", [])}
     out: dict[str, Any] = {
         "root": root.GetName(),
         "project": project,
@@ -848,7 +853,7 @@ def inspect(path: str) -> dict[str, Any]:
             continue
         imported = _read_custom(prim, "import")
         if imported is not None:
-            out["imports"].append(_read_import(prim, imported, correction, cache))
+            out["imports"].append(_read_import(prim, imported, correction, cache, elevations))
             out["taken"].append(relative(prim))
             continue
         out["others"].append(relative(prim))
@@ -896,8 +901,10 @@ def _reference_file(prim: Usd.Prim) -> str | None:
     return None
 
 
-def _read_import(prim: Usd.Prim, imported: dict[str, Any], correction: Gf.Matrix4d, cache: UsdGeom.XformCache) -> dict[str, Any]:
+def _read_import(prim: Usd.Prim, imported: dict[str, Any], correction: Gf.Matrix4d, cache: UsdGeom.XformCache,
+                 elevations: dict[str, float] | None = None) -> dict[str, Any]:
     """An import of a World Builder scene: its file, and each of its prims kept as an item with its pose now."""
+    elevations = elevations or {}
     file = _reference_file(prim)
     source = Usd.Stage.Open(file, Usd.Stage.LoadAll) if file else None
     source_root = (source.GetDefaultPrim() or next(iter(source.GetPseudoRoot().GetChildren()), None)) if source else None
@@ -913,12 +920,22 @@ def _read_import(prim: Usd.Prim, imported: dict[str, Any], correction: Gf.Matrix
             continue
         world = cache.GetLocalToWorldTransform(child) * correction
         relative = str(child.GetPath().MakeRelativePath(prim.GetPath()))
-        items.append({"item": item, "prim": relative, **_usd_item_pose(item, world, source, source_root, relative, own)})
+        if imported.get("moves") != "outer" and item.get("position") is not None:
+            # a baked whole pose is where the file had the prim when it was written: the item's own record is the move
+            p_ = item["position"]
+            stored = _scale(item.get("scale", [1, 1, 1])) * _rigid([p_[0], p_[1], p_[2] + elevations.get(item.get("floor"), 0)], item.get("rotation", [0, 0, 0, 1]))
+        else:
+            stored = None
+        items.append({"item": item, "prim": relative, **_usd_item_pose(item, world, source, source_root, relative, own, stored)})
+    imported = {k: v for k, v in imported.items() if k != "moves"}
     return {**imported, "file": file, "items": items, "stamp": source_stamp(file) if file else None}
 
 
-def _usd_item_pose(item: dict[str, Any], world: Gf.Matrix4d, source: Usd.Stage | None, source_root: Usd.Prim | None, relative: str, own: Gf.Matrix4d) -> dict[str, Any]:
-    """An imported prim's item pose from where the scene has it now: moved = original * origin^-1 * scale * item."""
+def _usd_item_pose(item: dict[str, Any], world: Gf.Matrix4d, source: Usd.Stage | None, source_root: Usd.Prim | None, relative: str, own: Gf.Matrix4d,
+                   stored: Gf.Matrix4d | None = None) -> dict[str, Any]:
+    """An imported prim's item pose, on its origin as the file has it now (moved = original * origin^-1 * scale * item),
+    and that origin. stored: the item's own recorded pose, its move taken from that (over its recorded origin) instead
+    of from the scene's (a file that baked whole poses)."""
     params = item.get("params", {})
     origin = params.get("origin", {})
     m_origin = _rigid(origin.get("position", [0, 0, 0]), origin.get("rotation", [0, 0, 0, 1]))
@@ -929,8 +946,10 @@ def _usd_item_pose(item: dict[str, Any], world: Gf.Matrix4d, source: Usd.Stage |
             original = UsdGeom.XformCache().GetLocalToWorldTransform(found) * own
     if original is None:
         return {"position": item.get("position"), "rotation": item.get("rotation"), "scale": item.get("scale")}
-    position, rotation, scale = _decompose(m_origin * original.GetInverse() * world)
-    return {"position": position, "rotation": rotation, "scale": scale}
+    delta = m_origin.GetInverse() * stored if stored is not None else original.GetInverse() * world
+    now_position, now_rotation, _ = _decompose(original)
+    position, rotation, scale = _decompose(_rigid(now_position, now_rotation) * delta)
+    return {"position": position, "rotation": rotation, "scale": scale, "origin": {"position": now_position, "rotation": now_rotation}}
 
 
 def _flat(m: Gf.Matrix4d) -> list[float]:

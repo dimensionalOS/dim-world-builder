@@ -253,23 +253,35 @@ export class WorldStore {
           ...kept.item.params,
           import: id,
           node: nodes.get(kept.prim) ?? kept.item.params.node,
+          ...(kept.origin ? { origin: kept.origin } : {}),
         };
       }
       // an import draws everything its file has: a prim with no item yet (new since, or empty when first imported) gets one
       const had = new Set([...imported.items.map((kept) => kept.prim), ...(imported.hidden ?? [])]);
       const floor = imported.items[0]?.item.floor ?? "ground";
       // new prims sit as high as the ones already there (their lift), else on the floor at the import's lowest point
-      const kept = imported.items.find((k) => k.item.kind === "usd");
-      const lift = kept && kept.item.kind === "usd"
-        ? kept.position[2] - kept.item.params.origin.position[2]
-        : undefined;
+      const offOrigin = (k: (typeof imported.items)[number]) =>
+        k.item.kind === "usd" ? k.position[2] - k.item.params.origin.position[2] : 0;
+      const atOrigin = (k: (typeof imported.items)[number]) => {
+        if (k.item.kind !== "usd") return false;
+        const { position, rotation } = k.item.params.origin;
+        return k.position.every((v, i) => Math.abs(v - position[i]) < 1e-6) &&
+          k.rotation.every((v, i) => Math.abs(v - rotation[i]) < 1e-6);
+      };
+      const liftedOne = imported.items.find((k) => k.item.kind === "usd" && !atOrigin(k));
+      const lift = liftedOne ? offOrigin(liftedOne) : undefined;
+      // a prim added unlifted by an earlier read (exactly at its origin while the rest were lifted) joins the others
+      for (const k of imported.items) {
+        if (lift && atOrigin(k)) k.position = [k.position[0], k.position[1], k.position[2] + lift];
+      }
       const fresh = importItems(id, meta, floor, 0, newItemId, lift).items;
       for (const [k, p] of meta.prims.entries()) {
         if (had.has(p.prim)) continue;
+        // at the lifted pose importItems gave it (the bare origin left it under the floor the others were lifted to)
         imported.items.push({
           item: fresh[k],
-          position: p.origin.position,
-          rotation: p.origin.rotation,
+          position: fresh[k].position,
+          rotation: fresh[k].rotation,
           prim: p.prim,
         });
       }

@@ -10,6 +10,8 @@ export interface InspectedItem {
   rotation: Quat;
   scale?: Vec3;
   prim: string;
+  /** an imported prim's origin where its file has it now (the item's pose is on it) */
+  origin?: { position: Vec3; rotation: Quat };
 }
 
 export interface Inspected {

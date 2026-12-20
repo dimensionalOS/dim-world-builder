@@ -208,6 +208,42 @@ def test_an_import_offers_each_prim_turned_z_up_in_meters_and_a_move_is_an_overr
     assert kept["rotation"] == pytest.approx(quarter, abs=1e-6)
 
 
+def test_a_moved_import_follows_its_file_when_the_file_moves_the_prim_later(tmp_path, cache):
+    source = tmp_path / "room.usda"
+    someone_elses_scene(source)
+    meta = usd_world.prepare_import(str(source), tmp_path / "import")
+    table = next(p for p in meta["prims"] if p["prim"] == "Furniture/table")
+    item = {"id": "t", "name": "table", "kind": "usd", "floor": "ground", "position": [1, 0, 2.5], "rotation": IDENTITY,
+            "params": {"import": "room", "prim": table["prim"], "node": table["node"], "origin": table["origin"]}}
+    # lifted 2 m, as World Builder lifts an import onto its floor
+    imported = {**meta, "prims": [p["prim"] for p in meta["prims"]], "id": "room", "items": [{"prim": "Furniture/table", "item": item, "pos": [1, 0, 2.5], "quat": IDENTITY, "scale": [1, 1, 1]}]}
+    scene = tmp_path / "scene.usda"
+    usd_world.write_scene(world([], imports=[imported]), scene, cache)
+    # the file the scene references moves the table 50 cm along its x afterwards
+    src = Usd.Stage.Open(meta["file"])
+    UsdGeom.Xformable(src.GetPrimAtPath("/Room/Furniture/table")).GetOrderedXformOps()[0].Set(Gf.Vec3d(150, 50, 0))
+    src.GetRootLayer().Save()
+    stage = Usd.Stage.Open(str(scene))
+    now = UsdGeom.XformCache().GetLocalToWorldTransform(stage.GetPrimAtPath("/test_world/Room/Furniture/table"))
+    assert list(now.ExtractTranslation()) == pytest.approx([1.5, 0, 2.5])
+    (kept,) = usd_world.inspect(str(scene))["imports"][0]["items"]
+    assert kept["position"] == pytest.approx([1.5, 0, 2.5])
+    assert kept["origin"]["position"] == pytest.approx([1.5, 0, 0.5])
+    # a file written when the move baked the whole pose: the item's own record still gives its move
+    baked = Usd.Stage.Open(str(scene))
+    prim = baked.GetPrimAtPath("/test_world/Room/Furniture/table")
+    xformable = UsdGeom.Xformable(prim)
+    xformable.ClearXformOpOrder()
+    xformable.AddTransformOp(opSuffix="dim_world_builder").Set(Gf.Matrix4d(1.0).SetTranslate(Gf.Vec3d(1, 0, 2.5)))
+    holder = baked.GetPrimAtPath("/test_world/Room")
+    record = json.loads(holder.GetCustomDataByKey("dim_world_builder:import"))
+    del record["moves"]
+    holder.SetCustomDataByKey("dim_world_builder:import", json.dumps(record))
+    baked.GetRootLayer().Save()
+    (kept,) = usd_world.inspect(str(scene))["imports"][0]["items"]
+    assert kept["position"] == pytest.approx([1.5, 0, 2.5])
+
+
 def test_a_scene_world_builder_didnt_write_is_offered_as_imported_prims(tmp_path):
     source = tmp_path / "room.usda"
     someone_elses_scene(source)
