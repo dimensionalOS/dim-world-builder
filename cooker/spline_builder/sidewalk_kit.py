@@ -136,7 +136,7 @@ class WalkProfile:
 ROUND_OFF = 0.02  # the curb's back edge rounded over 2 cm (as road_kit's ROUND_R)
 
 
-def along_network(pool, hosts, profile_for, level, error=None, t=1.0, name="walk"):
+def along_network(pool, hosts, profile_for, level, error=None, t=1.0, name="walk", level_z=None):
     """A sidewalk network laid along another network's hard edges (a road's curb backs): hosts is a list of
     (ids, xyz, side) columns in order along the edge (a street's side, the junction corner it runs into, the next
     street's side), side +1 when the walk lies on the column's left. Columns that share their end vertex are one
@@ -144,7 +144,8 @@ def along_network(pool, hosts, profile_for, level, error=None, t=1.0, name="walk
     line, the building's corner, so two streets' sidewalks never overlap there), placed from data with an optional
     error(k, xyz rows) -> moved rows (a test of the join), its edge snapped onto the column (snap_edge, fraction
     t), then emitted with the column's vertices as its edge (share). profile_for(k) gives run k's walk profile
-    (its right edge the joined one). Returns the strips."""
+    (its right edge the joined one). level_z(xy): the walk's own level, from which it dips into a curb ramp (the
+    road's lowered curb back) and climbs back over 1.2 m. Returns the strips."""
     runs = []
     for ids, xyz, side in hosts:
         if runs and runs[-1][0][-1] == ids[0] and runs[-1][2] == side:
@@ -157,10 +158,12 @@ def along_network(pool, hosts, profile_for, level, error=None, t=1.0, name="walk
         # a width profile: profile_for(k) may be a function of the arclength along the run (the walk's own width
         # changes, the curb it is joined to does not); its point counts are those at the run's start
         at = prof if callable(prof) else (lambda s_, p=prof: p)
-        cnt = at(0.0).counts(level)
+        L = float(np.sum(np.linalg.norm(np.diff(np.asarray(xyz)[:, :2], axis=0), axis=1))) if len(xyz) > 1 else 0.0
+        cs = [at(x).counts(level) for x in np.linspace(0, L, 8)]
+        cnt = {kk: [max(c[kk][i] for c in cs) for i in range(len(cs[0][kk]))] for kk in cs[0]}  # the widest row's
         sec0 = at(0.0).section(level, cnt)
         col = [q[0] for q in sec0].index("R_edge")
-        st = extrude_along(xyz, lambda s_, a=at, c=cnt: a(s_).section(level, c), level, name=f"{name}{k}", side=side, edge_col=col)
+        st = extrude_along(xyz, lambda s_, a=at, c=cnt: a(s_).section(level, c), level, name=f"{name}{k}", side=side, edge_col=col, level_z=level_z)
         if error is not None:
             st["xyz"] = [error(k, r) for r in st["xyz"]]
         st["host_ids"] = [ids[i] for i in st["kept"]]

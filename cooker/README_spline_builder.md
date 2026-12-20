@@ -113,6 +113,14 @@ one mesh per look, materials bound) and answers `{ "out": path, "levels": {level
 
 `GET /files/spline-materials/<file>`: a material's texture.
 
+## Materials (`assets/spline_materials`)
+
+Made from CC0 ambientCG scans by `spline_builder/materials.py` (run from `cooker/`:
+`uv run python -m spline_builder.materials ../assets/spline_materials`); `materials.json` lists each level's looks,
+`SOURCES.json` each scan's source, licence and recipe. Low is flat colours, medium a colour texture alone, high the
+full PBR set. The textures are high-passed and re-tiled so no blotch or period repeats across a street; asphalt and
+the gutter use world UVs. `DIM_WORLD_BUILDER_SPLINE_MATERIALS` points the backend at another folder.
+
 Saving and loading: `project.splines` is part of the project, so it is saved with the world and read back with it.
 Every save and export writes the network into the world's USD too (cooker/usd_world.py, `spline_builder/usd_author.py`):
 `/<world>/splines/visual` (a "lod" variant set: high, medium, low; one mesh per look) and

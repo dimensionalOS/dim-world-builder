@@ -241,16 +241,19 @@ def extrude(path, section_at, level, z_base, name="segment", z_row=None, station
     return {"name": name, "path": path, "s": S, "s0": s0, "names": names, "looks": looks, "offs": offs, "xyz": xyz, "ids": None, "moved": [0.0, 0.0]}
 
 
-def extrude_along(host_xyz, section_at, level, name="along", side=1, edge_col=0):
+def extrude_along(host_xyz, section_at, level, name="along", side=1, edge_col=0, level_z=None, rise_run=1.2):
     """A strip laid along another network's edge (a sidewalk on a curb's back): its path is that edge's own points,
     a row at each (so its edge column is those vertices: emit(..., share=(edge_col, host ids[kept]))), the section's
     offsets measured from the edge toward `side` (+1 the path's left, -1 its right), heights the edge's plus the
-    section's own over its edge point. Repeated host points are dropped (strip["kept"]: the host indices used)."""
+    section's own over its edge point. Repeated host points are dropped (strip["kept"]: the host indices used).
+    level_z(xy) -> the strip's own level there (a sidewalk's at its curb's full height): where the host edge has been
+    lowered (a curb ramp), the strip climbs back from it to its own level over rise_run (ADA 1:12 for a 10 cm curb
+    over 1.2 m), a smoothstep across, so the walk dips into the ramp and its flares and is level elsewhere."""
     H = np.asarray(host_xyz, float)
     keep = [0] + [i for i in range(1, len(H)) if np.linalg.norm(H[i, :2] - H[i - 1, :2]) > 1e-4]
     H = H[keep]
     path = Path2(H[:, :2])
-    names, looks, offs, xyz, curves = None, None, [], [], {}
+    names, looks, offs, xyz, curves, seen_xy = None, None, [], [], {}, {}
     for i, s in enumerate(path.s):
         sec = section_at(s)
         names = [q[0] for q in sec]
@@ -277,7 +280,20 @@ def extrude_along(host_xyz, section_at, level, name="along", side=1, edge_col=0)
 
             far = np.array(nearest_points(curves[key], Point(*far))[0].coords[0])
         xy = H[i, :2][None] + (d / max(w, 1e-9))[:, None] * (far - H[i, :2])[None]
-        xyz.append(np.c_[xy, H[i, 2] + rel])
+        z = H[i, 2] + rel
+        if level_z is not None:
+            own = level_z(xy) + rel  # the strip at its own level
+            dip = own - z  # how far the host edge was lowered here (0 off a ramp)
+            x = np.clip(d / rise_run, 0, 1)
+            z = z + dip * (x * x * (3 - 2 * x))
+        # rows fanning to one corner meet in one point: one height there (else a sliver folds between them)
+        for q in range(len(xy)):
+            k_ = (round(float(xy[q, 0]), 3), round(float(xy[q, 1]), 3))
+            if k_ in seen_xy:
+                z[q] = seen_xy[k_]
+            else:
+                seen_xy[k_] = z[q]
+        xyz.append(np.c_[xy, z])
         offs.append(o)
     return {"name": name, "path": path, "s": path.s.copy(), "s0": 0.0, "names": names, "looks": looks, "offs": offs, "xyz": xyz,
             "ids": None, "moved": [0.0, 0.0], "kept": keep}
