@@ -123,7 +123,13 @@ const modelsDir = (flag("models") ?? Deno.env.get("DIM_WORLD_BUILDER_MODELS") ??
 const modelSizesFile = `${dataDir}/model_sizes.json`;
 
 async function libraryModels(dirs: Record<string, string>): Promise<MeshAsset[]> {
-  const found: { folder: string; usd: string; stamp: string; meta: Record<string, unknown> }[] = [];
+  const found: {
+    folder: string;
+    usd: string;
+    stamp: string;
+    meta: Record<string, unknown>;
+    thumb: boolean;
+  }[] = [];
   try {
     for await (const entry of Deno.readDir(modelsDir)) {
       const usd = `${modelsDir}/${entry.name}/model.usda`;
@@ -137,7 +143,17 @@ async function libraryModels(dirs: Record<string, string>): Promise<MeshAsset[]>
         `${modelsDir}/${entry.name}/meta.json`,
         {},
       );
-      found.push({ folder: entry.name, usd, stamp: `${usd}:${stat.mtime?.getTime()}`, meta });
+      const thumb = await Deno.stat(`${modelsDir}/${entry.name}/thumb.png`).then(
+        () => true,
+        () => false,
+      );
+      found.push({
+        folder: entry.name,
+        usd,
+        stamp: `${usd}:${stat.mtime?.getTime()}`,
+        meta,
+        thumb,
+      });
     }
   } catch {
     return [];
@@ -165,6 +181,7 @@ async function libraryModels(dirs: Record<string, string>): Promise<MeshAsset[]>
       hulls: [],
       display: "model.glb",
       usd: m.usd,
+      ...(m.thumb ? {} : { noThumb: true }),
       ...(m.meta.license ? { license: String(m.meta.license) } : {}),
       ...(m.meta.url ? { source: String(m.meta.url) } : {}),
     };

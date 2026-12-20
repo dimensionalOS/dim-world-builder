@@ -219,7 +219,7 @@ export function assetEntries(assets: MeshAsset[]): PaletteEntry[] {
     key: `asset:${asset.id}`,
     title: asset.name,
     group: asset.category === "imported" ? "Imported" : titleCase(asset.category || "Library"),
-    thumb: `${asset.base}/thumb.png`,
+    thumb: asset.noThumb ? undefined : `${asset.base}/thumb.png`,
     make: (floor, at) =>
       makeItem("mesh", {
         source: asset.category === "imported" ? "import" : "library",

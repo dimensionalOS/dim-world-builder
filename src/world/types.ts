@@ -378,6 +378,8 @@ export interface MeshAsset {
   size: Vec3;
   /** where its files live, relative to the app: visual.glb, meta.json, visual_*.obj, hull_*.obj */
   base: string;
+  /** no thumb.png in its folder (the palette shows its name alone) */
+  noThumb?: boolean;
   visuals: { file: string; rgba: [number, number, number, number] }[];
   hulls: string[];
   /** the GLB the editor draws it with, when not visual.glb (a library model's model.glb) */
