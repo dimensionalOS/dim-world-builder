@@ -199,7 +199,8 @@ export class WorldStore {
     if (!stat) return null;
     const mtime = stat.mtime?.getTime() ?? 0;
     const cached = this.#cache.get(name);
-    if (cached && cached.mtime === mtime) {
+    // a cached world is current only while the files its imports reference in place are unchanged too
+    if (cached && cached.mtime === mtime && await this.#importsCurrent(cached.project)) {
       return structuredClone(cached.project);
     }
     const { project } = await this.read(file, name);
@@ -275,15 +276,29 @@ export class WorldStore {
   }
 
   /** an import in this app's data made as this would be (the same file, nothing hidden), with its files unchanged since */
+  /** whether every in-place import of `project` was made from its source files as they are on disk now */
+  async #importsCurrent(project: Project): Promise<boolean> {
+    for (const imported of project.usdImports ?? []) {
+      if (!imported.file || imported.file.startsWith(`${this.importsDir}/`)) continue;
+      const meta = await Deno.readTextFile(`${this.importsDir}/${imported.id}/meta.json`)
+        .then((text) => JSON.parse(text) as ImportMeta).catch(() => null);
+      if (!meta || meta.stamp !== await this.worker.request<string>("stamp", { path: imported.file })) return false;
+    }
+    return true;
+  }
+
   async #madeFrom(imported: { file: string; stamp?: string | null }) {
-    if (!imported.stamp) return null;
+    // reused only if made from the source files as they are now (the world's saved stamp may predate a change)
+    const current = await this.worker.request<string>("stamp", { path: imported.file }).catch(() => null);
+    if (!current) return null;
+    imported = { ...imported, stamp: current };
     const entries = await Array.fromAsync(Deno.readDir(this.importsDir)).catch(() =>
       [] as Deno.DirEntry[]
     );
     for (const entry of entries) {
       const meta = await Deno.readTextFile(`${this.importsDir}/${entry.name}/meta.json`)
         .then((text) => JSON.parse(text) as ImportMeta).catch(() => null);
-      if (meta?.stamp === imported.stamp && meta.file === imported.file && !meta.hidden.length) {
+      if (meta && meta.stamp === imported.stamp && meta.file === imported.file && !meta.hidden.length) {
         return { id: entry.name, meta };
       }
     }

@@ -25,6 +25,8 @@ def handle(cmd: str, args: dict) -> object:
         return usd_world.model_sizes(args["paths"])
     if cmd == "unresolved":
         return usd_world.unresolved(args["path"])
+    if cmd == "stamp":
+        return usd_world.source_stamp(args["path"])
     if cmd == "ping":
         return "pong"
     raise ValueError(f"unknown command {cmd!r}")
