@@ -1663,6 +1663,15 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
 function ViewerOverlay() {
   const showCollision = useEditor((s) => s.showCollision);
   const name = useEditor((s) => s.project.name);
+  // folded away by default so the view is clear; a small button opens it
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <div style={{ position: "absolute", left: 12, top: 12 }}>
+        <IconButton icon="more-horizontal" label="How to run and what's shown" onClick={() => setOpen(true)} data-testid="viewer-overlay-open" />
+      </div>
+    );
+  }
   return (
     <div
       style={{
@@ -1681,6 +1690,9 @@ function ViewerOverlay() {
       }}
       data-testid="viewer-overlay"
     >
+      <div style={{ alignSelf: "flex-end" }}>
+        <IconButton icon="close" label="Close" size="sm" onClick={() => setOpen(false)} data-testid="viewer-overlay-close" />
+      </div>
       <Text small>
         Live view of a running simulation of this world: the robot and the moving objects follow the
         blueprint's TF.
