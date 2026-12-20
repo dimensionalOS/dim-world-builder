@@ -145,10 +145,14 @@ function CameraHeight() {
   }, []);
   // its range: the drawn world's bottom to as far again above its top, measured when grabbed (not on every move)
   const bounds = useRef(new THREE.Box3());
+  const measuredItems = useRef(-1);
   const measure = () => {
-    if (view.worldRoot) bounds.current.setFromObject(view.worldRoot);
+    if (!view.worldRoot) return;
+    bounds.current.setFromObject(view.worldRoot);
+    measuredItems.current = view.worldRoot.children.length;
   };
-  if (bounds.current.isEmpty()) measure();
+  // again whenever the world's items change (it loads after the slider first draws)
+  if ((view.worldRoot?.children.length ?? -1) !== measuredItems.current) measure();
   const camera = view.camera?.get();
   if (!camera || bounds.current.isEmpty()) return null;
   const { min, max } = bounds.current;
