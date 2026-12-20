@@ -143,16 +143,10 @@ function CameraHeight() {
     cameraListeners.add(listener);
     return () => void cameraListeners.delete(listener);
   }, []);
-  // its range: the drawn world's bottom to as far again above its top, measured when grabbed (not on every move)
+  // its range: the world's bottom to as far again above its top, measured each camera move (<1 ms), held while dragged
   const bounds = useRef(new THREE.Box3());
-  const measuredItems = useRef(-1);
-  const measure = () => {
-    if (!view.worldRoot) return;
-    bounds.current.setFromObject(view.worldRoot);
-    measuredItems.current = view.worldRoot.children.length;
-  };
-  // again whenever the world's items change (it loads after the slider first draws)
-  if ((view.worldRoot?.children.length ?? -1) !== measuredItems.current) measure();
+  const dragging = useRef(false);
+  if (view.worldRoot && !dragging.current) bounds.current.setFromObject(view.worldRoot);
   const camera = view.camera?.get();
   if (!camera || bounds.current.isEmpty()) return null;
   const { min, max } = bounds.current;
@@ -170,8 +164,8 @@ function CameraHeight() {
       value={camera.eye[2]}
       onPointerDown={(e) => {
         e.stopPropagation();
-        measure();
-        rerender((n) => n + 1);
+        dragging.current = true;
+        addEventListener("pointerup", () => (dragging.current = false), { once: true });
       }}
       onChange={(e) => view.camera?.raise(Number(e.currentTarget.value) - camera.eye[2])}
       style={{
