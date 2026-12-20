@@ -114,8 +114,26 @@ export function projectFromInspected(
 
 /** how far to raise an import so its lowest point sits on the floor (not the floor through its middle) */
 export function liftToFloor(meta: ImportMeta): number {
-  const lows = meta.prims.map((p) => p.origin.position[2] + p.center[2] - p.size[2] / 2);
-  return lows.length ? -Math.min(...lows) : 0;
+  let low = Infinity;
+  for (const p of meta.prims) {
+    const [x, y, z, w] = p.origin.rotation;
+    // the world z of each corner of the prim's box (in its own frame): origin + its rotation applied to the corner
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const c = [
+            p.center[0] + sx * p.size[0] / 2,
+            p.center[1] + sy * p.size[1] / 2,
+            p.center[2] + sz * p.size[2] / 2,
+          ];
+          const rz = 2 * (x * z - w * y) * c[0] + 2 * (y * z + w * x) * c[1] +
+            (1 - 2 * (x * x + y * y)) * c[2];
+          low = Math.min(low, p.origin.position[2] + rz);
+        }
+      }
+    }
+  }
+  return Number.isFinite(low) ? -low : 0;
 }
 
 /** an import's record and one item per prim it offers, on a floor; `lift` (default: liftToFloor) raises them all */
