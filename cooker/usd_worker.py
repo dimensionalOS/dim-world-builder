@@ -17,6 +17,8 @@ def handle(cmd: str, args: dict) -> object:
         return usd_world.inspect(args["path"])
     if cmd == "prepare_import":
         return usd_world.prepare_import(args["source"], Path(args["outDir"]), args.get("hidden", []), args.get("copy", True))
+    if cmd == "import_colliders":
+        return usd_world.import_colliders(Path(args["dir"]))
     if cmd == "clips":
         return usd_world.clips(args["scene"], args["owners"], float(args.get("tolerance", 0.02)), float(args.get("reach", 0.0)))
     if cmd == "render_view":

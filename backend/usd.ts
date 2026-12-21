@@ -373,6 +373,21 @@ export class WorldStore {
     });
   }
 
+  #colliders = new Map<string, Promise<unknown>>();
+
+  /** an import's collision.glb (its colliders per prim node), made the first time it's asked for; on the checker, so
+   a big scene's never holds up saving */
+  async importColliders(id: string): Promise<void> {
+    const dir = `${this.importsDir}/${id}`;
+    if (await Deno.stat(`${dir}/collision.glb`).then(() => true, () => false)) return;
+    let made = this.#colliders.get(dir);
+    if (!made) {
+      made = this.checker.request("import_colliders", { dir }).finally(() => this.#colliders.delete(dir));
+      this.#colliders.set(dir, made);
+    }
+    await made;
+  }
+
   /** write the world as a folder of USD files + assets, or one .usdz; `clean`: the folder is this world's own export */
   async export(
     project: Project,

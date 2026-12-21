@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 
 import mujoco
+import numpy as np
 import mujoco._usd  # noqa: F401  (MuJoCo's USD reader)
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 import pytest
@@ -249,6 +250,43 @@ def test_an_import_offers_each_prim_turned_z_up_in_meters_and_a_move_is_an_overr
     (kept,) = found["imports"][0]["items"]
     assert kept["position"] == pytest.approx([3, 0, 0.5])
     assert kept["rotation"] == pytest.approx(quarter, abs=1e-6)
+
+
+def test_an_imports_colliders_are_drawn_per_prim_node_even_ones_never_shown(tmp_path):
+    source = tmp_path / "room.usda"
+    someone_elses_scene(source)
+    stage = Usd.Stage.Open(str(source))
+    # a collision-only mesh (guide purpose, see-through): not in the look, but in the colliders, as its convex hull
+    hidden = UsdGeom.Mesh.Define(stage, "/Room/Furniture/table/collision/c0")
+    hidden.CreatePointsAttr([(0, 0, 0), (40, 0, 0), (0, 40, 0), (0, 0, 40), (10, 10, 10)])
+    hidden.CreateFaceVertexCountsAttr([3, 3, 3, 3])
+    hidden.CreateFaceVertexIndicesAttr([0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3])
+    hidden.CreatePurposeAttr(UsdGeom.Tokens.guide)
+    UsdPhysics.CollisionAPI.Apply(hidden.GetPrim())
+    # one switched off collides with nothing
+    off = UsdGeom.Cube.Define(stage, "/Room/Furniture/chair/off")
+    UsdPhysics.CollisionAPI.Apply(off.GetPrim()).CreateCollisionEnabledAttr(False)
+    stage.GetRootLayer().Save()
+    meta = usd_world.prepare_import(str(source), tmp_path / "import")
+    nodes = {p["prim"]: p["node"] for p in meta["prims"]}
+    assert usd_world.import_colliders(tmp_path / "import") == {"prims": 2, "colliders": 3}
+    import trimesh
+
+    scene = trimesh.load(tmp_path / "import" / "collision.glb", force="scene")
+    def node_points(node):
+        return np.concatenate([
+            trimesh.transform_points(scene.geometry[g].vertices, scene.graph.get(f)[0])
+            for f in scene.graph.nodes_geometry if f.startswith(f"{node}_")
+            for g in [scene.graph.get(f)[1]]
+        ])
+    # the table's: its 1 m top and the tetrahedron (its inner point dropped), in the table's frame (Z up, meters)
+    table = node_points(nodes["Furniture/table"])
+    assert len(table) == 8 + 4
+    assert table.max(axis=0) == pytest.approx([0.5, 0.5, 0.5])
+    assert usd_world.import_colliders(tmp_path / "import")["colliders"] == 3
+    # a new import of the file drops the old colliders
+    usd_world.prepare_import(str(source), tmp_path / "import")
+    assert not (tmp_path / "import" / "collision.glb").exists()
 
 
 def test_a_moved_import_follows_its_file_when_the_file_moves_the_prim_later(tmp_path, cache):

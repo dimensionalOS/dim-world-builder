@@ -104,6 +104,56 @@ function loadUsdNode(importId: string, node: string): Promise<THREE.Object3D | n
   });
 }
 
+// a see-through overlay's fill (a non-spawn editor handle's, an import's colliders')
+const OVERLAY_OPACITY = 0.25;
+
+const colliderEdges = new WeakMap<THREE.BufferGeometry, THREE.EdgesGeometry>();
+
+/** an imported prim's colliders (the sim's MuJoCo shapes, from the import's collision.glb, made on the first ask) as a
+ see-through fill with crisp edges, in the collision color; never picked */
+async function loadUsdColliders(
+  importId: string,
+  node: string,
+  color: THREE.Color,
+): Promise<THREE.Object3D | null> {
+  const url = `files/usd/${encodeURIComponent(importId)}/collision.glb`;
+  let promise = usdScenes.get(url);
+  if (!promise) {
+    promise = gltfLoader.loadAsync(url).then((gltf) => gltf.scene);
+    usdScenes.set(url, promise);
+  }
+  const found = (await promise).getObjectByName(node);
+  if (!found) return null;
+  const overlay = new THREE.Group();
+  const fill = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: OVERLAY_OPACITY,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const line = new THREE.LineBasicMaterial({ color, depthWrite: false });
+  found.updateMatrixWorld(true);
+  const toNode = found.matrixWorld.clone().invert();
+  found.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const frame = toNode.clone().multiply(child.matrixWorld);
+    // edges are found once per collider mesh (a redraw of the world reuses them)
+    let edges = colliderEdges.get(child.geometry);
+    if (!edges) {
+      edges = new THREE.EdgesGeometry(child.geometry);
+      colliderEdges.set(child.geometry, edges);
+    }
+    for (const part of [new THREE.Mesh(child.geometry, fill), new THREE.LineSegments(edges, line)]) {
+      part.applyMatrix4(frame);
+      part.raycast = () => {};
+      part.renderOrder = 1;
+      overlay.add(part);
+    }
+  });
+  return overlay;
+}
+
 function loadObj(url: string): Promise<THREE.Object3D> {
   let promise = objCache.get(url);
   if (!promise) {
@@ -638,9 +688,18 @@ export function bodyObject(
           }
         });
         holder.add(found);
-        if (group.userData.ghosted) ghost(found, true);
+        // its colliders on show: its look dims so they read through it
+        if (group.userData.ghosted || style.showCollision) ghost(found, true);
         onLoaded();
       }).catch(() => {});
+      if (style.showCollision) {
+        tracked(loadUsdColliders(shape.usdNode.import, shape.usdNode.node, style.collisionColor))
+          .then((overlay) => {
+            if (!overlay) return;
+            holder.add(overlay);
+            onLoaded();
+          }).catch(() => {});
+      }
       continue;
     }
     if (shape.meshFile) {
@@ -751,7 +810,7 @@ export function bodyObject(
         new THREE.MeshBasicMaterial({
           color,
           transparent: true,
-          opacity: own ? shape.rgba[3] : 0.25,
+          opacity: own ? shape.rgba[3] : OVERLAY_OPACITY,
           depthWrite: false,
         }),
       );

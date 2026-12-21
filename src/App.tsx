@@ -65,6 +65,7 @@ import {
   setPreviewMotion,
   setRustRender,
   setShowCollision,
+  setShowLidar,
   setSnap,
   subscribe,
   undo,
@@ -330,6 +331,7 @@ export function App() {
           <Viewport assets={assetMap} />
           {mode === "edit" ? <EditToolbar phone={phone} /> : <ViewerOverlay />}
           {mode === "edit" && <FloorPicker />}
+          <CollisionToggle inset={mode !== "edit" || !phone} />
           {mode === "edit" && !phone && (
             <div
               style={{
@@ -642,7 +644,6 @@ function useKeyboard() {
 function EditToolbar({ phone }: { phone: boolean }) {
   const gizmo = useEditor((s) => s.gizmo);
   const snap = useEditor((s) => s.snap);
-  const showCollision = useEditor((s) => s.showCollision);
   const previewMotion = useEditor((s) => s.previewMotion);
   const rustRender = useEditor((s) => s.rustRender);
   const navTool = useEditor((s) => s.navTool);
@@ -650,13 +651,6 @@ function EditToolbar({ phone }: { phone: boolean }) {
   const switches = (
     <>
       <Toggle size="sm" value={snap} onChange={setSnap} label="Snap" />
-      <Toggle
-        size="sm"
-        value={showCollision}
-        onChange={setShowCollision}
-        label="Collision"
-        data-testid="show-collision"
-      />
       <FancyToggle />
       <Toggle
         size="sm"
@@ -742,6 +736,34 @@ function EditToolbar({ phone }: { phone: boolean }) {
       )}
       {!phone && <IconButton icon="rotate-left" label="Undo" size="sm" onClick={undo} />}
       {!phone && <IconButton icon="rotate-right" label="Redo" size="sm" onClick={redo} />}
+    </div>
+  );
+}
+
+/** over the view's bottom-right corner, in both modes and on a phone: the colliders on or off */
+function CollisionToggle({ inset }: { inset: boolean }) {
+  const showCollision = useEditor((s) => s.showCollision);
+  return (
+    <div
+      style={{
+        position: "absolute",
+        right: 12,
+        // clear of a phone's home bar when no bar of the app's is under the view
+        bottom: inset ? "calc(12px + var(--dim-inset-bottom, 0px))" : 12,
+        padding: 6,
+        borderRadius: "var(--dimos-desktop--effect--radius-lg)",
+        background:
+          "var(--dimos-desktop--overlay--panel, var(--dimos-desktop--primary--bg--raised))",
+        boxShadow: "var(--dimos-desktop--effect--shadow)",
+      }}
+    >
+      <Toggle
+        size="sm"
+        value={showCollision}
+        onChange={setShowCollision}
+        label="Collision"
+        data-testid="show-collision"
+      />
     </div>
   );
 }
@@ -1661,7 +1683,7 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
 
 /** viewer mode: how to start a run, and what's on */
 function ViewerOverlay() {
-  const showCollision = useEditor((s) => s.showCollision);
+  const showLidar = useEditor((s) => s.showLidar);
   const name = useEditor((s) => s.project.name);
   // folded away by default so the view is clear; a small button opens it
   const [open, setOpen] = useState(false);
@@ -1708,8 +1730,8 @@ function ViewerOverlay() {
       />
       <Toggle
         size="sm"
-        value={showCollision}
-        onChange={setShowCollision}
+        value={showLidar}
+        onChange={setShowLidar}
         label="Show the robot's lidar"
       />
       <FancyToggle />

@@ -1039,6 +1039,8 @@ def prepare_import(source: str, out_dir: Path, hidden: Iterable[str] = (), copy:
         })
         meshes.append((node, parts))
     _write_display_glb(out_dir / "display.glb", meshes)
+    # made on demand (import_colliders) from this meta, so one made from an earlier one goes
+    (out_dir / "collision.glb").unlink(missing_ok=True)
     meta = {
         "file": str(root_file),
         "name": _name(root.GetName(), "imported"),
@@ -1050,6 +1052,55 @@ def prepare_import(source: str, out_dir: Path, hidden: Iterable[str] = (), copy:
     }
     (out_dir / "meta.json").write_text(json.dumps(meta))
     return meta
+
+
+def _colliders(prim: Usd.Prim, correction: Gf.Matrix4d, to_item: Gf.Matrix4d) -> Iterator[dict[str, Any]]:
+    """Every collider under prim as the sim's MuJoCo collides with it (a mesh as its convex hull, a primitive as is), in
+    the item's frame, drawn or not (guide purpose, invisible, see-through)."""
+    import trimesh
+
+    cache = UsdGeom.XformCache()
+    for child in Usd.PrimRange(prim, Usd.TraverseInstanceProxies()):
+        if not child.HasAPI(UsdPhysics.CollisionAPI) or not child.IsA(UsdGeom.Gprim):
+            continue
+        if UsdPhysics.CollisionAPI(child).GetCollisionEnabledAttr().Get() is False:
+            continue
+        made = _tessellate(child)
+        if made is None:
+            continue
+        if child.IsA(UsdGeom.Mesh):
+            try:
+                hull = trimesh.Trimesh(made["vertices"], made["faces"], process=False).convex_hull
+                made = {"vertices": np.asarray(hull.vertices, dtype=np.float64), "faces": np.asarray(hull.faces, dtype=np.int64)}
+            except Exception:  # noqa: BLE001  (a flat or degenerate mesh has no hull: drawn as it is)
+                pass
+        world = cache.GetLocalToWorldTransform(child) * correction * to_item
+        yield {"vertices": _transform(made["vertices"], world), "faces": made["faces"], "rgba": (1.0, 1.0, 1.0, 1.0), "texture": None}
+
+
+def import_colliders(out_dir: Path) -> dict[str, Any]:
+    """collision.glb beside an import's display.glb: under each prim's node (the same name), its colliders merged."""
+    out_dir = Path(out_dir)
+    meta = json.loads((out_dir / "meta.json").read_text())
+    stage = Usd.Stage.Open(meta["file"], Usd.Stage.LoadAll)
+    root = stage.GetDefaultPrim() or next(iter(stage.GetPseudoRoot().GetChildren()), None)
+    if root is None:
+        raise ValueError(f"{meta['file']} has no prims")
+    coarsest(stage, root)
+    correction = _stage_correction(stage)
+    nodes: list[tuple[str, list[dict[str, Any]]]] = []
+    count = 0
+    for entry in meta["prims"]:
+        prim = stage.GetPrimAtPath(root.GetPath().AppendPath(entry["prim"]))
+        if not prim:
+            continue
+        to_item = _rigid(entry["origin"]["position"], entry["origin"]["rotation"]).GetInverse()
+        parts = list(_colliders(prim, correction, to_item))
+        if parts:
+            nodes.append((entry["node"], parts))
+            count += len(parts)
+    _write_display_glb(out_dir / "collision.glb", nodes)
+    return {"prims": len(nodes), "colliders": count}
 
 
 def source_stamp(path: str) -> str:

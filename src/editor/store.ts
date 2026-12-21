@@ -61,7 +61,10 @@ export interface EditorState {
   gizmo: Gizmo;
   mode: Mode;
   snap: boolean;
+  /** colliders drawn over the world: built-in items' collision shapes and every imported USD prim's */
   showCollision: boolean;
+  /** viewer mode: the live robot's lidar */
+  showLidar: boolean;
   /** the costly eye candy (grass, soft shadows, floor occlusion, surface detail, sky), each switchable; per viewer */
   fancy: Fancy;
   /** play the moving objects along their paths in the editor, as the simulation will */
@@ -94,6 +97,7 @@ let state: EditorState = {
   mode: "edit",
   snap: false,
   showCollision: false,
+  showLidar: false,
   fancy: loadFancy(),
   previewMotion: false,
   rustRender: false,
@@ -276,6 +280,7 @@ export const setGizmo = (gizmo: Gizmo) => set({ gizmo });
 export const setMode = (mode: Mode) => set({ mode, drawingPath: null });
 export const setSnap = (snap: boolean) => set({ snap });
 export const setShowCollision = (showCollision: boolean) => set({ showCollision });
+export const setShowLidar = (showLidar: boolean) => set({ showLidar });
 export const setFancy = (change: Partial<Fancy>) => {
   const fancy = { ...state.fancy, ...change, chosen: true };
   try {

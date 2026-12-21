@@ -37,6 +37,7 @@
 //   GET  /api/internal/dirs?path=    private: folders, USD files (and old .json worlds) under a path (the pickers)
 //   GET  /files/library/<id>/<file>, /files/imports/<id>/<file>   private: mesh files
 //   GET  /files/usd/<import>/display.glb   private: an import's prims to draw
+//   GET  /files/usd/<import>/collision.glb private: its colliders per prim node (made on the first ask)
 //   GET  /files/images/<id>.<ext>    private: uploaded reference photos
 //   POST /api/splines/build          public: a spline network (roads, sidewalks) built: meshes per level, materials, step log, open edges
 //   POST /api/splines/check          public: a network's open edges (cracks, T-junctions) per level
@@ -1540,6 +1541,12 @@ async function serve(request: Request): Promise<Response> {
     }
     if (path.startsWith("/files/models/")) {
       return await file(modelsDir, path.slice("/files/models/".length));
+    }
+    const colliders = path.match(/^\/files\/usd\/([^/]+)\/collision\.glb$/);
+    if (colliders) {
+      const id = decodeURIComponent(colliders[1]);
+      if (id.includes("..")) return new Response("not found", { status: 404 });
+      await store.importColliders(id);
     }
     if (path.startsWith("/files/usd/")) {
       return await file(store.importsDir, path.slice("/files/usd/".length));

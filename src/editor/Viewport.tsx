@@ -1909,7 +1909,7 @@ function NavOverlay() {
 
 /** viewer mode: the robot and its lidar, live from the running blueprint */
 function LiveRobot() {
-  const showLidar = useEditor((s) => s.showCollision);
+  const showLidar = useEditor((s) => s.showLidar);
   return (
     <>
       <TfFeed />
