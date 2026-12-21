@@ -29,6 +29,7 @@ import {
   livelyMaterials,
   loadsDone,
   pendingLoads,
+  pickHit,
   slabAO,
 } from "./three_world.ts";
 import { bakeFloorAO, clearFloorAO, type FloorAO, floorAO } from "./floor_ao.ts";
@@ -730,10 +731,13 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
     }
     const style = {
       collisionColor: themeColor("var(--dimos-desktop--primary--fg--danger)"),
+      spawnColor: themeColor("var(--dimos-desktop--primary--fg--info)"),
       showCollision,
       grass,
     };
     for (const body of world.bodies) {
+      // spawn points are editing helpers, hidden in the viewer like the grid and floor tags
+      if (mode === "view" && body.kind === "spawn") continue;
       const object = bodyObject(body, assets, style, () => {
         live.viewer.requestRender();
         bake();
@@ -917,7 +921,9 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
       if (state.navTool === "tag") {
         // stick a tag on whatever surface is under the click, facing out of it
         const surfaces = [...(objects()?.values() ?? [])].filter((o) => o.userData.pickable);
-        const hit = raycaster.intersectObjects(surfaces, true).find((h) => h.face);
+        const hit = raycaster.intersectObjects(surfaces, true).find((h) =>
+          h.face && !h.object.userData.container
+        );
         if (hit?.face) {
           const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
             .normalize();
@@ -941,7 +947,7 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
         return;
       }
       const pickable = [...(objects()?.values() ?? [])].filter((o) => o.userData.pickable);
-      const hit = raycaster.intersectObjects(pickable, true)[0];
+      const hit = pickHit(raycaster.intersectObjects(pickable, true));
       let node: THREE.Object3D | null = hit?.object ?? null;
       while (node && !node.userData.itemId) node = node.parent;
       // Shift adds to the selection (an empty click keeps it); Alt picks one member out of its group
@@ -961,7 +967,7 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
       viewer.scene.updateMatrixWorld();
       raycaster.setFromCamera(ndcOf(e), viewer.camera);
       const pickable = [...(objects()?.values() ?? [])].filter((o) => o.userData.pickable);
-      const hit = raycaster.intersectObjects(pickable, true)[0];
+      const hit = pickHit(raycaster.intersectObjects(pickable, true));
       let node: THREE.Object3D | null = hit?.object ?? null;
       while (node && !node.userData.itemId) node = node.parent;
       return node && hit ? { object: node, point: hit.point } : null;
@@ -1038,7 +1044,7 @@ function followSurface(viewer: {
   const raycaster = new THREE.Raycaster();
   const shown = (object: THREE.Object3D | null): boolean => {
     for (; object; object = object.parent) {
-      if (!object.visible || object.userData.ghosted) return false;
+      if (!object.visible || object.userData.ghosted || object.userData.container) return false;
     }
     return true;
   };

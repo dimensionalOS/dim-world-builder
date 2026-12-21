@@ -159,6 +159,14 @@ describe("spawn points", () => {
     expect(body.shapes[0].size).toEqual(DEFAULT_SPAWN_VOLUME.size.map((v) => v / 2));
     expect(describe_(project).bodies.some((b) => b.item?.id === spawn.id)).toBe(false);
   });
+  it("draw their volume as a container (the arrow isn't one, nor is any other item's shape)", () => {
+    const project = emptyProject("spawns");
+    const world = buildWorld(project, {});
+    const spawn = world.bodies.find((b) => b.kind === "spawn")!;
+    expect(spawn.shapes.map((s) => !!s.container)).toEqual([true, false, false]);
+    expect(world.bodies.filter((b) => b.kind !== "spawn").flatMap((b) => b.shapes).some((s) => s.container))
+      .toBe(false);
+  });
   it("get unique valid prim names", () => {
     const project = emptyProject("spawns");
     const base = project.items[0] as Extract<typeof project.items[0], { kind: "spawn" }>;

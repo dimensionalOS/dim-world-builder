@@ -6,6 +6,7 @@ import { grassOn } from "./nature.ts";
 import { type FloorAO, floorAO } from "./floor_ao.ts";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
+import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Body, Shape, WorldLight } from "../world/geometry.ts";
 import type { FloorFinish, MeshAsset } from "../world/types.ts";
 
@@ -115,6 +116,8 @@ function loadObj(url: string): Promise<THREE.Object3D> {
 export interface WorldStyle {
   /** the overlay color for collision-only geometry */
   collisionColor: THREE.Color;
+  /** a spawn point's color (its container, edges and arrow) */
+  spawnColor: THREE.Color;
   showCollision: boolean;
   /** instanced grass blades on hills (visual only) */
   grass?: boolean;
@@ -742,17 +745,11 @@ export function bodyObject(
     if (shape.role === "editor") {
       // a spawn point shows in its own color; other handles in the collision color
       const own = body.kind === "spawn";
+      const color = own ? style.spawnColor : style.collisionColor;
       const handle = new THREE.Mesh(
         geo,
         new THREE.MeshBasicMaterial({
-          color: own
-            ? new THREE.Color().setRGB(
-              shape.rgba[0],
-              shape.rgba[1],
-              shape.rgba[2],
-              THREE.SRGBColorSpace,
-            )
-            : style.collisionColor,
+          color,
           transparent: true,
           opacity: own ? shape.rgba[3] : 0.25,
           depthWrite: false,
@@ -760,6 +757,18 @@ export function bodyObject(
       );
       place(handle, shape);
       group.add(handle);
+      if (shape.container) {
+        handle.userData.container = true;
+        // crisp edges (not picked themselves: the fill is) and the spawn's name over its top
+        const edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(geo),
+          new THREE.LineBasicMaterial({ color }),
+        );
+        edges.raycast = () => {};
+        place(edges, shape);
+        group.add(edges);
+        group.add(containerLabel(body.label, shape));
+      }
       continue;
     }
     const mesh = shape.role === "collision"
@@ -855,8 +864,36 @@ function ghostMaterial(base: THREE.Material): THREE.Material {
   return made;
 }
 
+/** a container's name tag, over the middle of its top */
+function containerLabel(name: string, shape: Shape): CSS2DObject {
+  const tag = document.createElement("div");
+  tag.textContent = name;
+  const chip = "color: white; background: rgba(40,44,52,.7)"; // theme-ok: a white chip over the 3D world, in every theme
+  tag.style.cssText =
+    `font: 500 11px system-ui; padding: 2px 6px; border-radius: 4px; pointer-events: none; ${chip}; border-left: 3px solid var(--dimos-desktop--primary--fg--info)`;
+  const label = new CSS2DObject(tag);
+  label.position.set(shape.pos[0], shape.pos[1], shape.pos[2] + shape.size[2]);
+  return label;
+}
+
+/** the first hit a click means: past a container's fill to whatever inside it the ray also hits */
+export function pickHit(hits: THREE.Intersection[]): THREE.Intersection | undefined {
+  const first = hits[0];
+  if (!first?.object.userData.container) return first;
+  const box = (first.object as THREE.Mesh).geometry.boundingBox ??
+    ((first.object as THREE.Mesh).geometry.computeBoundingBox(), (first.object as THREE.Mesh).geometry.boundingBox!);
+  const inside = hits.find((h) =>
+    !h.object.userData.container && box.containsPoint(first.object.worldToLocal(h.point.clone()))
+  );
+  return inside ?? first;
+}
+
 export function disposeObject(object: THREE.Object3D) {
   object.traverse((child) => {
+    if (child instanceof THREE.LineSegments) {
+      child.geometry.dispose();
+      (child.material as THREE.Material).dispose();
+    }
     if (child instanceof THREE.Mesh) {
       child.geometry.dispose();
       const materials = Array.isArray(child.material) ? child.material : [child.material];

@@ -86,6 +86,49 @@ def test_spawn_points_are_dimos_spawn_prims_with_a_guide_volume(tmp_path, cache)
     assert UsdGeom.Imageable(volume).GetPurposeAttr().Get() == UsdGeom.Tokens.guide
 
 
+def test_a_spawn_point_is_any_prim_with_dimos_spawn_api_whatever_its_path(tmp_path):
+    # sim2's layout: a sublayer overs a typeless parent with DimosSpawnAPI Xforms, each with a guide Cube volume
+    (tmp_path / "spawns.usda").write_text("""#usda 1.0
+(
+    defaultPrim = "w"
+    upAxis = "Z"
+)
+over "w" {
+    def "starts" {
+        def Xform "robot" (prepend apiSchemas = ["DimosSpawnAPI"]) {
+            double3 xformOp:translate = (1, 2, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            def Cube "volume" {
+                uniform token purpose = "guide"
+                double size = 1
+                float3 xformOp:scale = (0.8, 0.8, 1.9)
+                double3 xformOp:translate = (0, 0, 0.95)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+    }
+    def "spawns" {
+        def Cube "not_a_spawn" {}
+    }
+}
+""")
+    (tmp_path / "scene.usda").write_text("""#usda 1.0
+(
+    defaultPrim = "w"
+    metersPerUnit = 1
+    upAxis = "Z"
+    subLayers = [@spawns.usda@]
+)
+def Xform "w" {}
+""")
+    found = usd_world.inspect(str(tmp_path / "scene.usda"))
+    assert [s["name"] for s in found["spawns"]] == ["robot"]
+    assert found["spawns"][0]["position"] == pytest.approx([1, 2, 0])
+    assert found["spawns"][0]["volume"]["size"] == pytest.approx([0.8, 0.8, 1.9])
+    assert found["spawns"][0]["volume"]["offset"] == pytest.approx([0, 0, 0.95])
+    assert "spawns/not_a_spawn" in found["others"]
+
+
 def test_mujoco_reads_the_scene_static_items_collide_a_mover_is_a_welded_rigid_body(tmp_path, cache):
     scene = tmp_path / "scene.usda"
     mover = {"waypoints": [[0, 0, 0.5], [2, 0, 0.5]], "speed": 1, "mode": "loop", "heading": "path"}

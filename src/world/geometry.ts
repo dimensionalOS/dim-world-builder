@@ -48,6 +48,8 @@ export interface Shape {
   texture?: string;
   /** a photo on the shape's +x face (image items): the editor draws it, the export never writes it */
   image?: { src: string; opacity: number; doubleSided: boolean };
+  /** a see-through volume (a spawn point's): a faint fill with crisp edges, labeled, that what's inside it picks through */
+  container?: boolean;
   /** a surface look the views draw on top of rgba (a floor slab's concrete) */
   finish?: Exclude<FloorFinish, "plain">;
   hfield?: {
@@ -1138,10 +1140,10 @@ export function itemShapes(item: Item, assets: Record<string, MeshAsset>): Shape
         },
       }];
     case "spawn": {
-      // editor-only: the volume it accepts (a see-through box) and an arrow along its heading (+x)
+      // editor-only: the volume it accepts (a see-through container) and an arrow along its heading (+x)
       const { size, offset } = item.params.volume;
       return [
-        box(offset, size, [0.25, 0.6, 1, 0.12], "editor"),
+        { ...box(offset, size, [0.25, 0.6, 1, 0.12], "editor"), container: true },
         box([0.3, 0, 0.02], [0.6, 0.06, 0.04], [0.25, 0.6, 1, 0.9], "editor"),
         box([0, 0, 0.01], [0.3, 0.3, 0.02], [0.25, 0.6, 1, 0.9], "editor"),
       ];
