@@ -890,6 +890,8 @@ export function pickHit(hits: THREE.Intersection[]): THREE.Intersection | undefi
 
 export function disposeObject(object: THREE.Object3D) {
   object.traverse((child) => {
+    // a label's own "removed" handler only runs when it, not its body, is taken out of the scene
+    if (child instanceof CSS2DObject) child.element.remove();
     if (child instanceof THREE.LineSegments) {
       child.geometry.dispose();
       (child.material as THREE.Material).dispose();
