@@ -110,7 +110,7 @@ const OVERLAY_OPACITY = 0.25;
 const colliderEdges = new WeakMap<THREE.BufferGeometry, THREE.EdgesGeometry>();
 
 /** an imported prim's colliders (the sim's MuJoCo shapes, from the import's collision.glb, made on the first ask) as a
- see-through fill with crisp edges, in the collision color; never picked */
+ see-through fill (its near side, so layers stack less) with crisp edges, in the collision color; never picked */
 async function loadUsdColliders(
   importId: string,
   node: string,
@@ -130,7 +130,6 @@ async function loadUsdColliders(
     transparent: true,
     opacity: OVERLAY_OPACITY,
     depthWrite: false,
-    side: THREE.DoubleSide,
   });
   const line = new THREE.LineBasicMaterial({ color, depthWrite: false });
   found.updateMatrixWorld(true);

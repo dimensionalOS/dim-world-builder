@@ -15,7 +15,7 @@ import {
   useTf,
   useViewer,
 } from "../three_view.ts";
-import { toast, useSubscription } from "../ui.ts";
+import { IconButton, toast, useSubscription } from "../ui.ts";
 import { buildWorld, type World } from "../world/geometry.ts";
 import { moverPose } from "../world/movers.ts";
 import { NAV_GOAL } from "../world/annotations.ts";
@@ -46,6 +46,7 @@ import {
   select,
   setDrawingPath,
   setNavTool,
+  setShowCollision,
   updateItem,
   updateItems,
   useEditor,
@@ -131,7 +132,9 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
       {mode === "edit" && <FloorMarkers />}
       <NavOverlay />
       {mode === "view" && <LiveRobot />}
-      <SceneControls />
+      <SceneControls>
+        <CollisionButton />
+      </SceneControls>
       <RustRender />
     </Scene3D>
     </>
@@ -1905,6 +1908,22 @@ function NavOverlay() {
     };
   }, [project, tool, selectedLabel, labelTarget]);
   return null;
+}
+
+/** with the camera buttons (so a phone, and the viewer, always have it): the colliders on or off */
+function CollisionButton() {
+  const showCollision = useEditor((s) => s.showCollision);
+  return (
+    <IconButton
+      icon="cube"
+      label={showCollision ? "Hide collision" : "Show collision (what the sim collides with)"}
+      title={showCollision ? "Hide collision" : "Show collision (what the sim collides with)"}
+      className="dr-scene-btn"
+      aria-pressed={showCollision}
+      onClick={() => setShowCollision(!showCollision)}
+      data-testid="collision-button"
+    />
+  );
 }
 
 /** viewer mode: the robot and its lidar, live from the running blueprint */
