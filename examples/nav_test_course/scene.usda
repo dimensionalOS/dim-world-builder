@@ -1,0 +1,813 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "dim-world-builder"
+        string dim_world_builder = '{"format":"dim-world-builder.usd.v1","project":{"format":"dim-world-builder.project.v1","name":"nav_test_course","floors":[{"id":"ground","name":"Ground floor","elevation":0,"slab":{"thickness":1.5,"sizeX":60,"sizeY":60,"center":[0,0]}},{"id":"upper","name":"Upper floor","elevation":3}],"activeFloor":"ground","annotations":[{"id":"nav_mapping","kind":"path","label":"Mapping walk","tags":["nav:mapping"],"floor":"ground","points":[[0,-3.5,0],[5.5,-4,0],[5.5,-3.2,0],[9.5,-3.5,0],[9.5,3.5,0],[5.5,3.8,0]],"props":{"start_spawn":"wall_lane"}},{"id":"nav_goal_inside_the_room_room","kind":"point","label":"Inside the room","tags":["nav:goal"],"floor":"ground","position":[5.5,0.5,0],"props":{"tolerance":0.6,"timeout":120,"order":0}},{"id":"nav_goal_behind_the_stairs_back","kind":"point","label":"Behind the stairs","tags":["nav:goal"],"floor":"ground","position":[1,4.5,0],"props":{"tolerance":0.6,"timeout":120,"order":1}}]}}'
+    }
+    defaultPrim = "nav_test_course"
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "nav_test_course" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    kind = "assembly"
+)
+{
+    rel material:binding:physics = </nav_test_course/Physics/PhysicsMaterial> (
+        bindMaterialAs = "weakerThanDescendants"
+    )
+
+    def "Physics"
+    {
+        def Material "PhysicsMaterial" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 1
+            float physics:restitution = 0
+            float physics:staticFriction = 1
+        }
+    }
+
+    def Scope "Geometry"
+    {
+        def Xform "lab_room_1" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string item = '{"id":"e704ee0cbe6b","kind":"room","params":{"width":6,"depth":5,"height":2.8,"wallThickness":0.15,"floor":false,"ceiling":true,"doors":[{"wall":"south","offset":0,"width":1.6,"height":2.1}],"color":[0.82,0.8,0.76]},"name":"Lab room","floor":"ground","position":[5.5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"lab_room_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (5.5, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cube "s0" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (6.15, 5.15, 0.1)
+                double3 xformOp:translate = (0, 0, 2.8499999999999996)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s1" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (6.15, 0.15, 2.8)
+                double3 xformOp:translate = (0, 2.5, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s2" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (2.275, 0.15, 2.8)
+                double3 xformOp:translate = (-1.9375, -2.5, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s3" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (1.6, 0.15, 0.7)
+                double3 xformOp:translate = (0, -2.5, 2.45)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s4" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (2.275, 0.15, 2.8)
+                double3 xformOp:translate = (1.9375, -2.5, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s5" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (0.15, 4.85, 2.8)
+                double3 xformOp:translate = (3, 0, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s6" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (0.15, 4.85, 2.8)
+                double3 xformOp:translate = (-3, 0, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "upper_room_1" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string item = '{"id":"9e6fff7387a5","kind":"room","params":{"width":6,"depth":5,"height":2.8,"wallThickness":0.15,"floor":true,"ceiling":false,"doors":[{"wall":"east","offset":0,"width":1,"height":2.1}],"color":[0.82,0.8,0.76]},"name":"Upper room","floor":"upper","position":[5.5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"upper_room_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (5.5, 0, 3)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cube "s0" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (6.15, 5.15, 0.1)
+                double3 xformOp:translate = (0, 0, -0.05)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s1" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (6.15, 0.15, 2.8)
+                double3 xformOp:translate = (0, 2.5, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s2" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (6.15, 0.15, 2.8)
+                double3 xformOp:translate = (0, -2.5, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s3" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (0.15, 1.925, 2.8)
+                double3 xformOp:translate = (3, -1.4625, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s4" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (0.15, 1, 0.7)
+                double3 xformOp:translate = (3, 0, 2.45)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s5" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (0.15, 1.925, 2.8)
+                double3 xformOp:translate = (3, 1.4625, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s6" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_45514eaa6b>
+                color3f[] primvars:displayColor = [(0.82, 0.8, 0.76)]
+                double size = 1
+                float3 xformOp:scale = (0.15, 4.85, 2.8)
+                double3 xformOp:translate = (-3, 0, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "box_1" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string item = '{"id":"83ba0db6d6be","kind":"primitive","params":{"shape":"box","color":[0.6,0.45,0.3]},"name":"Crate","floor":"ground","position":[2.3,-6,0],"rotation":[0,0,0,1],"scale":[0.6,0.8,0.6],"key":"box_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (2.3, -6, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cube "s0" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_ba13e07e72>
+                color3f[] primvars:displayColor = [(0.6, 0.45, 0.3)]
+                double size = 1
+                float3 xformOp:scale = (0.6, 0.8, 0.6)
+                double3 xformOp:translate = (0, 0, 0.3)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "box_2" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+            customData = {
+                dictionary dim_world_builder = {
+                    string item = '{"id":"f551fce168de","kind":"primitive","params":{"shape":"box","color":[0.95,0.45,0.1]},"name":"Cart","floor":"ground","position":[1.4,-14,0],"rotation":[0,0,0,1],"scale":[0.6,0.6,0.5],"mover":{"waypoints":[[1.4,-14,0],[1.4,-10,0]],"speed":0.4,"mode":"pingpong","heading":"fixed"},"key":"box_2"}'
+                    string mover = '{"waypoints":[[1.4,-14,0],[1.4,-10,0]],"speed":0.4,"mode":"pingpong","heading":"fixed"}'
+                }
+            }
+        )
+        {
+            bool physics:kinematicEnabled = 1
+            double3 xformOp:translate = (1.4, -14, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def PhysicsFixedJoint "weld"
+            {
+                rel physics:body1 = </nav_test_course/Geometry/box_2>
+            }
+
+            def Cube "s0" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_46fe2a8775>
+                color3f[] primvars:displayColor = [(0.95, 0.45, 0.1)]
+                double size = 1
+                float3 xformOp:scale = (0.6, 0.6, 0.5)
+                double3 xformOp:translate = (0, 0, 0.25)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "stairs_1" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string item = '{"id":"909373ce6618","kind":"stairs","params":{"steps":6,"stepHeight":0.17,"stepDepth":0.3,"width":1.4,"style":"straight","railing":"none","railingStyle":"posts","spiralTurn":360,"spiralCore":0.1,"color":[0.62,0.62,0.6]},"name":"Stairs","floor":"ground","position":[1.5,6,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"stairs_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (1.5, 6, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cube "s0" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_83f756de03>
+                color3f[] primvars:displayColor = [(0.62, 0.62, 0.6)]
+                double size = 1
+                float3 xformOp:scale = (0.3, 1.4, 0.17)
+                double3 xformOp:translate = (0.15, 0, 0.085)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s1" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_83f756de03>
+                color3f[] primvars:displayColor = [(0.62, 0.62, 0.6)]
+                double size = 1
+                float3 xformOp:scale = (0.3, 1.4, 0.34)
+                double3 xformOp:translate = (0.44999999999999996, 0, 0.17)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s2" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_83f756de03>
+                color3f[] primvars:displayColor = [(0.62, 0.62, 0.6)]
+                double size = 1
+                float3 xformOp:scale = (0.3, 1.4, 0.51)
+                double3 xformOp:translate = (0.75, 0, 0.255)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s3" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_83f756de03>
+                color3f[] primvars:displayColor = [(0.62, 0.62, 0.6)]
+                double size = 1
+                float3 xformOp:scale = (0.3, 1.4, 0.68)
+                double3 xformOp:translate = (1.05, 0, 0.34)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s4" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_83f756de03>
+                color3f[] primvars:displayColor = [(0.62, 0.62, 0.6)]
+                double size = 1
+                float3 xformOp:scale = (0.3, 1.4, 0.85)
+                double3 xformOp:translate = (1.3499999999999999, 0, 0.42500000000000004)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+
+            def Cube "s5" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_83f756de03>
+                color3f[] primvars:displayColor = [(0.62, 0.62, 0.6)]
+                double size = 1
+                float3 xformOp:scale = (0.3, 1.4, 1.02)
+                double3 xformOp:translate = (1.65, 0, 0.51)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "hill_1" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string item = '{"id":"211c657a1eda","kind":"hill","params":{"sizeX":10,"sizeY":10,"amplitude":0.35,"roughness":0.45,"frequency":2,"octaves":4,"seed":7,"resolution":128,"edgeFade":true,"bumps":0.1,"bumpSize":0.6,"color":[0.38,0.52,0.3]},"name":"Hill","floor":"ground","position":[-10,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"key":"hill_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (-10, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Xform "s0" (
+                assetInfo = {
+                    string version = "sha256:174e28e1119400e0f077e342c9a4aa452cbbc2068bda52eb56a317d86b046824"
+                }
+                prepend references = @1/hill-097883ce71c2ae48.usdc@
+            )
+            {
+                double3 xformOp:translate = (0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "cone_1" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string item = '{"id":"3e5c41ab4f8c","kind":"primitive","params":{"shape":"cone","color":[0.95,0.45,0.1]},"name":"Cone A","floor":"ground","position":[-2,2,0],"rotation":[0,0,0,1],"scale":[0.35,0.35,0.5],"key":"cone_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (-2, 2, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Mesh "s0" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "MaterialBindingAPI"]
+                assetInfo = {
+                    string version = "sha256:191538d30b790e18fbd10231d2c4483588ac4a665730c9039c57aa5dd7a443c1"
+                }
+                prepend references = @0/mesh-c6d4eec3734101e9.usdc@
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_46fe2a8775>
+                uniform token physics:approximation = "convexHull"
+                color3f[] primvars:displayColor = [(0.95, 0.45, 0.1)]
+                double3 xformOp:translate = (0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "cone_2" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string item = '{"id":"6c3137451ffd","kind":"primitive","params":{"shape":"cone","color":[0.95,0.45,0.1]},"name":"Cone B","floor":"ground","position":[-2,-2,0],"rotation":[0,0,0,1],"scale":[0.35,0.35,0.5],"key":"cone_2"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (-2, -2, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Mesh "s0" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "MaterialBindingAPI"]
+                assetInfo = {
+                    string version = "sha256:191538d30b790e18fbd10231d2c4483588ac4a665730c9039c57aa5dd7a443c1"
+                }
+                prepend references = @0/mesh-c6d4eec3734101e9.usdc@
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_46fe2a8775>
+                uniform token physics:approximation = "convexHull"
+                color3f[] primvars:displayColor = [(0.95, 0.45, 0.1)]
+                double3 xformOp:translate = (0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "beanbag_1" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string item = '{"id":"0dbb505f0d47","kind":"primitive","params":{"shape":"beanbag","color":[0.75,0.2,0.2]},"name":"Beanbag","floor":"ground","position":[3.6,1.6,0],"rotation":[0,0,0,1],"scale":[0.9,0.9,0.6],"key":"beanbag_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (3.6, 1.6, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Mesh "s0" (
+                prepend apiSchemas = ["MaterialBindingAPI"]
+                assetInfo = {
+                    string version = "sha256:7743ed4c733347367b3304efeefadc2df12af683f00a10010fe9153fcd6ae8b9"
+                }
+                prepend references = @0/mesh-ffc5632ef1329271.usdc@
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_7fed908e36>
+                color3f[] primvars:displayColor = [(0.75, 0.2, 0.2)]
+                double3 xformOp:translate = (0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Sphere "s1" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MjcCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_7fed908e36>
+                uniform int mjc:group = 1
+                color3f[] primvars:displayColor = [(0.75, 0.2, 0.2)]
+                uniform token purpose = "guide"
+                double radius = 1
+                float3 xformOp:scale = (0.432, 0.432, 0.27)
+                double3 xformOp:translate = (0, 0, 0.27)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "ramp_1" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string item = '{"id":"ceb873a8d978","kind":"primitive","params":{"shape":"ramp","color":[0.35,0.38,0.42]},"name":"Ramp","floor":"ground","position":[-4,-8,0],"rotation":[0,0,0.7071067811865475,0.7071067811865476],"scale":[2,1.2,0.25],"key":"ramp_1"}'
+                }
+            }
+        )
+        {
+            quatf xformOp:orient = (0.70710677, 0, 0, 0.70710677)
+            double3 xformOp:translate = (-4, -8, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+
+            def Mesh "s0" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI", "MaterialBindingAPI"]
+                assetInfo = {
+                    string version = "sha256:ba93b1af344207d7c8bb6b3617b71f6f3e89e9ba46afc806368a43b34e8e59c2"
+                }
+                prepend references = @0/mesh-ecd74ed34f315602.usdc@
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_813dc19bd8>
+                uniform token physics:approximation = "convexHull"
+                color3f[] primvars:displayColor = [(0.35, 0.38, 0.42)]
+                double3 xformOp:translate = (0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "cylinder_1" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string item = '{"id":"5d2ea3d40430","kind":"primitive","params":{"shape":"cylinder","color":[0.25,0.45,0.8]},"name":"Pillar","floor":"ground","position":[7.6,1.4,0],"rotation":[0,0,0,1],"scale":[0.4,0.4,2.8],"key":"cylinder_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (7.6, 1.4, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cylinder "s0" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                uniform token axis = "Z"
+                double height = 2.8
+                rel material:binding = </nav_test_course/Materials/m_285f64c320>
+                color3f[] primvars:displayColor = [(0.25, 0.45, 0.8)]
+                double radius = 0.2
+                double3 xformOp:translate = (0, 0, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+
+        def Xform "slab_ground" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string generated = '"slab"'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cube "s0" (
+                prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+            )
+            {
+                rel material:binding = </nav_test_course/Materials/m_326e1541ab>
+                color3f[] primvars:displayColor = [(0.26, 0.27, 0.29)]
+                double size = 1
+                float3 xformOp:scale = (60, 60, 1.5)
+                double3 xformOp:translate = (0, 0, -0.75)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+    }
+
+    def Scope "Materials"
+    {
+        def Material "m_45514eaa6b"
+        {
+            token outputs:surface.connect = </nav_test_course/Materials/m_45514eaa6b/PreviewSurface.outputs:surface>
+
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.82, 0.8, 0.76)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+
+        def Material "m_ba13e07e72"
+        {
+            token outputs:surface.connect = </nav_test_course/Materials/m_ba13e07e72/PreviewSurface.outputs:surface>
+
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.6, 0.45, 0.3)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+
+        def Material "m_46fe2a8775"
+        {
+            token outputs:surface.connect = </nav_test_course/Materials/m_46fe2a8775/PreviewSurface.outputs:surface>
+
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.95, 0.45, 0.1)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+
+        def Material "m_83f756de03"
+        {
+            token outputs:surface.connect = </nav_test_course/Materials/m_83f756de03/PreviewSurface.outputs:surface>
+
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.62, 0.62, 0.6)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+
+        def Material "m_7fed908e36"
+        {
+            token outputs:surface.connect = </nav_test_course/Materials/m_7fed908e36/PreviewSurface.outputs:surface>
+
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.75, 0.2, 0.2)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+
+        def Material "m_813dc19bd8"
+        {
+            token outputs:surface.connect = </nav_test_course/Materials/m_813dc19bd8/PreviewSurface.outputs:surface>
+
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.35, 0.38, 0.42)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+
+        def Material "m_285f64c320"
+        {
+            token outputs:surface.connect = </nav_test_course/Materials/m_285f64c320/PreviewSurface.outputs:surface>
+
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.25, 0.45, 0.8)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+
+        def Material "m_326e1541ab"
+        {
+            token outputs:surface.connect = </nav_test_course/Materials/m_326e1541ab/PreviewSurface.outputs:surface>
+
+            def Shader "PreviewSurface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.26, 0.27, 0.29)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+    }
+
+    def Scope "spawns"
+    {
+        def Xform "wall_lane" (
+            prepend apiSchemas = ["DimosSpawnAPI"]
+            customData = {
+                dictionary dim_world_builder = {
+                    string spawn = '{"id":"spawn_wall_lane","kind":"spawn","name":"wall_lane","floor":"ground","position":[0,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}},"key":"wall_lane_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cube "volume"
+            {
+                uniform token purpose = "guide"
+                double size = 1
+                float3 xformOp:scale = (1, 1, 2)
+                double3 xformOp:translate = (0, 0, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "box_lane" (
+            prepend apiSchemas = ["DimosSpawnAPI"]
+            customData = {
+                dictionary dim_world_builder = {
+                    string spawn = '{"id":"spawn_box_lane","kind":"spawn","name":"box_lane","floor":"ground","position":[0,-6,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}},"key":"box_lane_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -6, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cube "volume"
+            {
+                uniform token purpose = "guide"
+                double size = 1
+                float3 xformOp:scale = (1, 1, 2)
+                double3 xformOp:translate = (0, 0, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "mover_lane" (
+            prepend apiSchemas = ["DimosSpawnAPI"]
+            customData = {
+                dictionary dim_world_builder = {
+                    string spawn = '{"id":"spawn_mover_lane","kind":"spawn","name":"mover_lane","floor":"ground","position":[0,-12,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}},"key":"mover_lane_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, -12, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cube "volume"
+            {
+                uniform token purpose = "guide"
+                double size = 1
+                float3 xformOp:scale = (1, 1, 2)
+                double3 xformOp:translate = (0, 0, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "stairs_lane" (
+            prepend apiSchemas = ["DimosSpawnAPI"]
+            customData = {
+                dictionary dim_world_builder = {
+                    string spawn = '{"id":"spawn_stairs_lane","kind":"spawn","name":"stairs_lane","floor":"ground","position":[0,6,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}},"key":"stairs_lane_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (0, 6, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cube "volume"
+            {
+                uniform token purpose = "guide"
+                double size = 1
+                float3 xformOp:scale = (1, 1, 2)
+                double3 xformOp:translate = (0, 0, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+
+        def Xform "upstairs" (
+            prepend apiSchemas = ["DimosSpawnAPI"]
+            customData = {
+                dictionary dim_world_builder = {
+                    string spawn = '{"id":"spawn_upstairs","kind":"spawn","name":"upstairs","floor":"upper","position":[5.5,0,0],"rotation":[0,0,0,1],"scale":[1,1,1],"params":{"volume":{"size":[1,1,2],"offset":[0,0,1]}},"key":"upstairs_1"}'
+                }
+            }
+        )
+        {
+            double3 xformOp:translate = (5.5, 0, 3)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+
+            def Cube "volume"
+            {
+                uniform token purpose = "guide"
+                double size = 1
+                float3 xformOp:scale = (1, 1, 2)
+                double3 xformOp:translate = (0, 0, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+            }
+        }
+    }
+
+    def Scope "Views"
+    {
+        def Camera "overview" (
+            customData = {
+                dictionary dim_world_builder = {
+                    string view = '{"key":"overview","name":"Overview","eye":[-12,-14,12],"target":[2,0,0],"fov":50}'
+                }
+            }
+        )
+        {
+            float focalLength = 16.395613
+            matrix4d xformOp:transform = ( (0.7071067811865476, -0.7071067811865476, 0, 0), (0.3665083330689157, 0.3665083330689157, 0.8551861104941367, 0), (-0.6047078979069521, -0.6047078979069521, 0.5183210553488161, 0), (-12, -14, 12, 1) )
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+        }
+    }
+}
+
+def PhysicsScene "PhysicsScene"
+{
+    vector3f physics:gravityDirection = (0, 0, -1)
+    float physics:gravityMagnitude = 9.81
+}
+

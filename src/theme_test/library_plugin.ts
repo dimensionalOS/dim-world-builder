@@ -33,7 +33,11 @@ export function themeTestLibrary(): Plugin {
           });
         }
       }
-      this.emitFile({ type: "asset", fileName: `${THEME_TEST_LIBRARY}/index.json`, source: JSON.stringify(assets) });
+      this.emitFile({
+        type: "asset",
+        fileName: `${THEME_TEST_LIBRARY}/index.json`,
+        source: JSON.stringify(assets),
+      });
     },
   };
 }

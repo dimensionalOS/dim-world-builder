@@ -33,5 +33,25 @@
   ],
   "license": "CC0-1.0",
   "source": "https://quaternius.com/packs/survivalpack.html",
-  "frame": "z-up"
+  "frame": "z-up",
+  "levels": [
+    {
+      "name": "high",
+      "file": "visual.glb",
+      "triangles": 168,
+      "error": 0.0
+    },
+    {
+      "name": "medium",
+      "file": "visual_medium.glb",
+      "triangles": 63,
+      "error": 0.06574
+    },
+    {
+      "name": "low",
+      "file": "visual_low.glb",
+      "triangles": 36,
+      "error": 0.22237
+    }
+  ]
 }

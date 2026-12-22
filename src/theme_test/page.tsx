@@ -25,9 +25,32 @@ function office(): Project {
   const project = office555();
   const floor = project.activeFloor;
   const labels: Annotation[] = [
-    { id: "label_goal", kind: "point", label: "kitchen goal", tags: ["nav:goal"], floor, position: [20, 2, 0], yaw: 0 },
-    { id: "label_walk", kind: "path", label: "mapping walk", tags: ["nav:mapping"], floor, points: [[2, 15, 0], [8, 12, 0], [14, 8, 0], [22, 6, 0]] },
-    { id: "label_area", kind: "area", label: "lounge", tags: [], floor, points: [[6, 0, 0], [11, 0, 0], [11, 4, 0], [6, 4, 0]], height: 2 },
+    {
+      id: "label_goal",
+      kind: "point",
+      label: "kitchen goal",
+      tags: ["nav:goal"],
+      floor,
+      position: [20, 2, 0],
+      yaw: 0,
+    },
+    {
+      id: "label_walk",
+      kind: "path",
+      label: "mapping walk",
+      tags: ["nav:mapping"],
+      floor,
+      points: [[2, 15, 0], [8, 12, 0], [14, 8, 0], [22, 6, 0]],
+    },
+    {
+      id: "label_area",
+      kind: "area",
+      label: "lounge",
+      tags: [],
+      floor,
+      points: [[6, 0, 0], [11, 0, 0], [11, 4, 0], [6, 4, 0]],
+      height: 2,
+    },
   ];
   return { ...project, annotations: [...(project.annotations ?? []), ...labels] };
 }
@@ -74,7 +97,12 @@ const SECTIONS: Record<string, Section> = {
   "sheet-inspector": { select: "Round table", clicks: ['?[data-testid="open-inspector"]'] },
   toasts: {
     after: () => {
-      toast({ title: "Saved", message: "office_555 → ~/dimos_worlds/office_555.json", tone: "ok", durationMs: 1e9 });
+      toast({
+        title: "Saved",
+        message: "office_555 → ~/dimos_worlds/office_555.json",
+        tone: "ok",
+        durationMs: 1e9,
+      });
       toast({ title: "Library", message: "3 new models", tone: "info", durationMs: 1e9 });
       toast({ title: "Save failed", message: "the disk is full", tone: "danger", durationMs: 1e9 });
     },

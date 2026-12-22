@@ -2,29 +2,61 @@
     description = "dim-world-builder: build worlds for simulated robots and export them for dimos sim2, as a dimOS Desktop app (`nix build .#dimosApp`)";
     # nixos-25.11's deno is 2.6.10, the version dimos pins for its cockpit
     inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+    # usdcam's dependencies need a newer Rust than 25.11's
+    inputs.nixpkgs-rust.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixConfig = {
         extra-substituters = [ "https://dimos-desktop.cachix.org" ];
         extra-trusted-public-keys = [ "dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ=" ];
     };
-    outputs = { self, nixpkgs }:
+    outputs = { self, nixpkgs, nixpkgs-rust }:
         let
             systems = [ "aarch64-darwin" "x86_64-darwin" "x86_64-linux" "aarch64-linux" ];
             forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
             files = pkgs: paths: pkgs.lib.fileset.toSource { root = ./.; fileset = pkgs.lib.fileset.unions paths; };
             # the server's start line: deno for the server, uv for the cooker (it fetches its own CPython and the locked
             # wheels into the app's data folder on the first import, so nothing here is platform-specific but the binaries)
-            serverLine = target: server: frontend: ''
+            serverLine = target: server: frontend: usdcam: zenohDeno: ''
                 export PATH=${target.uv}/bin:$PATH
-                exec ${target.deno}/bin/deno run -A --no-lock ${server}/backend/main.ts --frontend ${frontend} --uv ${target.uv}/bin/uv "$@"
+                exec ${target.deno}/bin/deno run -A --no-lock ${server}/backend/main.ts --frontend ${frontend} --uv ${target.uv}/bin/uv --zenoh-deno ${zenohDeno}/mod.ts ${if usdcam == null then "" else "--usdcam ${usdcam}/bin/usdcam"} "$@"
             '';
+            # zenoh-deno (zenoh in the server's own process), from its release tarball: the module plus every platform's native
+            # library, loaded from beside the module, so the server needs no network. It sends the Rust render's frames to the
+            # page (as video, through Desktop's zenoh-gateway). To update: the version and the tarball's hash (SHA256SUMS, as SRI).
+            zenohDenoFor = pkgs: pkgs.runCommand "zenoh-deno-0.1.2" { } ''
+                mkdir $out
+                tar xzf ${pkgs.fetchurl {
+                    url = "https://github.com/jeff-hykin/zenoh-deno/releases/download/v0.1.2/zenoh-deno-v0.1.2.tar.gz";
+                    hash = "sha256-fmkmWoRVSJ/sgbIr98i+yV2lyZTPcaCh/FXkzv/sSE0=";
+                }} -C $out --strip-components=1
+            '';
+            # usdcam (crates.io, github.com/jeff-hykin/usdcam): the Rust render of a world's USD from the editor's camera
+            usdcamFor = pkgs: let rust = nixpkgs-rust.legacyPackages.${pkgs.stdenv.hostPlatform.system}; in rust.rustPlatform.buildRustPackage rec {
+                pname = "usdcam";
+                version = "0.1.6";
+                src = pkgs.fetchFromGitHub {
+                    owner = "jeff-hykin";
+                    repo = "usdcam";
+                    rev = "v${version}";
+                    hash = "sha256-XsK8PEHjJTpHma83F7hnDVqzDyK8UFCqKMgHOy+s3V4=";
+                };
+                cargoLock.lockFile = "${src}/Cargo.lock";
+                doCheck = false;
+                # wgpu loads Vulkan at run time on Linux (Mesa's lavapipe when there is no GPU)
+                nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.isLinux [ pkgs.makeWrapper ];
+                postFixup = pkgs.lib.optionalString pkgs.stdenv.isLinux ''
+                    wrapProgram $out/bin/usdcam --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader ]} \
+                        --set-default VK_ICD_FILENAMES ${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.uname.processor}.json
+                '';
+            };
             # bin/dimos-app-server for <arch> Linux, written on any machine: its bash, deno and uv are the target's
-            linuxApp = pkgs: arch: server: frontend:
+            linuxApp = pkgs: arch: server: frontend: zenohDeno:
                 let linux = nixpkgs.legacyPackages."${arch}-linux"; in
                 pkgs.writeTextFile {
                     name = "dimos-app-server-${arch}-linux";
                     destination = "/bin/dimos-app-server";
                     executable = true;
-                    text = "#!${linux.runtimeShell}\n${serverLine linux server frontend}\n";
+                    # usdcam isn't cross-built here: a Linux install finds it on the PATH (CI builds the native app with it)
+                    text = "#!${linux.runtimeShell}\n${serverLine linux server frontend null zenohDeno}\n";
                 };
         in {
             packages = forAll (pkgs:
@@ -74,7 +106,7 @@
                         dontFixup = true;
                         outputHashMode = "recursive";
                         outputHashAlgo = "sha256";
-                        outputHash = "sha256-HJbFJz2cedE3TBgNYbgqLCvp4A9ynXmCyEyKW5JdLvs=";
+                        outputHash = "sha256-cpJMQWOsfeUo1NY/gbT+9QN0SeB8IcnxgNkD5RP9c1U=";
                     };
 
                     # the page: React + Vite against those modules and that dimos-react cache, offline (plain JS once built, so one build serves every target)
@@ -94,11 +126,13 @@
                 rec {
                 inherit frontend frontendModules frontendEsm;
                 # the server and what it reads: the shared world model, the asset library, the cooker's locked project
-                server = files pkgs [ ./backend ./src/world ./assets ./cooker/pyproject.toml ./cooker/uv.lock ./cooker/cook.py ./cooker/render_view.py ./cooker/check_clips.py ];
-                dimosApp = pkgs.writeShellScriptBin "dimos-app-server" (serverLine pkgs server frontend);
+                server = files pkgs [ ./backend ./src/world ./assets ./cooker/pyproject.toml ./cooker/uv.lock ./cooker/cook.py ./cooker/usd_world.py ./cooker/usd_worker.py ./cooker/levels.py ];
+                usdcam = usdcamFor pkgs;
+                zenohDeno = zenohDenoFor pkgs;
+                dimosApp = pkgs.writeShellScriptBin "dimos-app-server" (serverLine pkgs server frontend usdcam zenohDeno);
                 default = dimosApp;
-                dimosApp-aarch64-linux = linuxApp pkgs "aarch64" server frontend;
-                dimosApp-x86_64-linux = linuxApp pkgs "x86_64" server frontend;
+                dimosApp-aarch64-linux = linuxApp pkgs "aarch64" server frontend zenohDeno;
+                dimosApp-x86_64-linux = linuxApp pkgs "x86_64" server frontend zenohDeno;
             });
         };
 }

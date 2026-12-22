@@ -1,4 +1,4 @@
-// The top bar's clip warning: a moment after each edit the backend checks every pair of collision shapes (MuJoCo) and
+// The top bar's clip warning: after each edit (one check at a time, the newest world) the backend checks every pair of collision shapes (MuJoCo) and
 // this lists the pairs that interpenetrate: problems (furniture into furniture, or deep into a wall) in red; the expected
 // ones (walls meeting walls, things standing against them) only behind "show expected". Clicking one selects the pair
 // and glides the camera to the spot.
@@ -9,25 +9,19 @@ import { keyedProject } from "../world/keys.ts";
 import type { Vec3 } from "../world/types.ts";
 import { view } from "./palette.ts";
 import { getState, select, useEditor } from "./store.ts";
-
-/** wait this long after the last edit before checking */
-const CHECK_AFTER_MS = 2500;
+import { oneAtATime } from "./one_at_a_time.ts";
 
 export function ClipBadge() {
   const project = useEditor((s) => s.project);
   const [clips, setClips] = useState<api.Clip[]>([]);
   const [open, setOpen] = useState(false);
   const [showExpected, setShowExpected] = useState(false);
-  useEffect(() => {
-    let current = true;
-    const timer = setTimeout(() => {
-      api.checkClips(project).then((report) => current && setClips(report.clips)).catch(() => {});
-    }, CHECK_AFTER_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [project]);
+  const check = useRef(oneAtATime(async () => {
+    const checked = getState().project;
+    const report = await api.checkClips(checked);
+    if (getState().project === checked) setClips(report.clips);
+  }));
+  useEffect(() => check.current(), [project]);
   const anchor = useRef<HTMLDivElement>(null);
   const problems = clips.filter((c) => c.severity === "problem");
   if (!problems.length && !open) return null;
@@ -78,7 +72,12 @@ export function ClipBadge() {
           }}
         >
           <label
-            style={{ display: "flex", gap: 6, padding: "4px 8px", color: "var(--dimos-desktop--primary--fg--muted)" }}
+            style={{
+              display: "flex",
+              gap: 6,
+              padding: "4px 8px",
+              color: "var(--dimos-desktop--primary--fg--muted)",
+            }}
           >
             <input
               type="checkbox"
@@ -101,14 +100,22 @@ export function ClipBadge() {
                 padding: "6px 8px",
                 background: "transparent",
                 border: 0,
-                color: clip.severity === "problem" ? "var(--dimos-desktop--primary--fg--danger)" : "var(--dimos-desktop--primary--fg--muted)",
+                color: clip.severity === "problem"
+                  ? "var(--dimos-desktop--primary--fg--danger)"
+                  : "var(--dimos-desktop--primary--fg--muted)",
                 cursor: "pointer",
                 font: "inherit",
               }}
             >
-              {clip.a.name} <span style={{ color: "var(--dimos-desktop--primary--fg--muted)" }}>({clip.a.key})</span> ↔{" "}
-              {clip.b.name} <span style={{ color: "var(--dimos-desktop--primary--fg--muted)" }}>({clip.b.key})</span> ·{" "}
-              {Math.round(clip.depth_m * 100)} cm
+              {clip.a.name}{" "}
+              <span style={{ color: "var(--dimos-desktop--primary--fg--muted)" }}>
+                ({clip.a.key})
+              </span>{" "}
+              ↔ {clip.b.name}{" "}
+              <span style={{ color: "var(--dimos-desktop--primary--fg--muted)" }}>
+                ({clip.b.key})
+              </span>{" "}
+              · {Math.round(clip.depth_m * 100)} cm
             </button>
           ))}
         </div>

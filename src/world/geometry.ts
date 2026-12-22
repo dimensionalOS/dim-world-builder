@@ -42,10 +42,14 @@ export interface Shape {
   size: number[];
   mesh?: InlineMesh;
   meshFile?: { asset: string; file: string; scale: Vec3 };
+  /** a prim of an imported USD file: its node in that import's display.glb (the export overrides the prim instead) */
+  usdNode?: { import: string; node: string; scale: Vec3 };
   /** an image on the shape's +x face (AprilTags): a path under the app's assets, e.g. apriltags/tag36h11_00003.png */
   texture?: string;
   /** a photo on the shape's +x face (image items): the editor draws it, the export never writes it */
   image?: { src: string; opacity: number; doubleSided: boolean };
+  /** a see-through volume (a spawn point's): a faint fill with crisp edges, labeled, that what's inside it picks through */
+  container?: boolean;
   /** a surface look the views draw on top of rgba (a floor slab's concrete) */
   finish?: Exclude<FloorFinish, "plain">;
   hfield?: {
@@ -53,6 +57,8 @@ export interface Shape {
     ncol: number;
     size: [number, number, number, number];
     elevation: number[];
+    /** collide on every collisionStep-th sample: the field's finest noise, sampled twice per wavelength */
+    collisionStep?: number;
   };
   rgba: Rgba;
   role: Role;
@@ -68,7 +74,7 @@ export interface WorldLight {
 }
 
 export interface Body {
-  /** MJCF body name and scene entity id */
+  /** its prim name in the exported scene (<root>/Geometry/<name>) */
   name: string;
   label: string;
   kind: string;
@@ -131,7 +137,7 @@ export function cameraLookAt(eye: Vec3, target: Vec3): WorldCamera["xyaxes"] {
 const IDENTITY: Quat = [0, 0, 0, 1];
 const rgba = (color: Rgb, alpha = 1): Rgba => [color[0], color[1], color[2], alpha];
 
-/** MJCF-safe, unique-ish body name from an item's name and id */
+/** a USD-safe, unique-ish body name from an item's name and id */
 export function bodyName(item: Item): string {
   if (item.key) return item.key;
   const base = item.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") ||
@@ -1022,6 +1028,16 @@ export function hillHeights(p: HillParams): { n: number; heights: Float32Array }
   return { n, heights };
 }
 
+/** how many display samples one collision cell spans: half the finest wavelength in the hill's noise (Nyquist) */
+export function collisionStep(p: HillParams, n: number): number {
+  // value noise has one feature per lattice unit; each octave halves it (hillHeights: base at frequency / 10 per meter)
+  const base = 10 / (p.frequency * 2 ** (Math.max(1, Math.round(p.octaves)) - 1));
+  // the bumps: two octaves at the bump spacing
+  const bumps = (p.bumps ?? 0) > 0 ? Math.max(0.1, p.bumpSize ?? 0.6) / 2 : Infinity;
+  const spacing = Math.max(p.sizeX, p.sizeY) / (n - 1);
+  return Math.max(1, Math.round(Math.min(base, bumps) / 2 / spacing));
+}
+
 export function hillShapes(p: HillParams): Shape[] {
   const { n, heights } = hillHeights(p);
   const top = Math.max(p.amplitude + Math.max(0, p.bumps ?? 0), 1e-3);
@@ -1039,6 +1055,7 @@ export function hillShapes(p: HillParams): Shape[] {
         const row = n - 1 - Math.floor(i / n);
         return heights[row * n + (i % n)] / top;
       }),
+      collisionStep: collisionStep(p, n),
     },
     rgba: rgba(p.color),
     role: "both",
@@ -1047,6 +1064,18 @@ export function hillShapes(p: HillParams): Shape[] {
 
 function meshShapes(asset: MeshAsset | undefined, scale: Vec3): Shape[] {
   if (!asset) return [];
+  // a library model: one look, its own collision (its USD's)
+  if (asset.display && !asset.visuals.length) {
+    return [{
+      type: "mesh",
+      pos: [0, 0, 0],
+      quat: IDENTITY,
+      size: [],
+      meshFile: { asset: asset.id, file: asset.display, scale },
+      rgba: [1, 1, 1, 1],
+      role: "visual",
+    }];
+  }
   const shapes: Shape[] = asset.visuals.map((v) => ({
     type: "mesh" as const,
     pos: [0, 0, 0] as Vec3,
@@ -1109,6 +1138,25 @@ export function itemShapes(item: Item, assets: Record<string, MeshAsset>): Shape
           opacity: Math.min(1, Math.max(0, item.params.opacity ?? 1)),
           doubleSided: item.params.doubleSided ?? true,
         },
+      }];
+    case "spawn": {
+      // editor-only: the volume it accepts (a see-through container) and an arrow along its heading (+x)
+      const { size, offset } = item.params.volume;
+      return [
+        { ...box(offset, size, [0.25, 0.6, 1, 0.12], "editor"), container: true },
+        box([0.3, 0, 0.02], [0.6, 0.06, 0.04], [0.25, 0.6, 1, 0.9], "editor"),
+        box([0, 0, 0.01], [0.3, 0.3, 0.02], [0.25, 0.6, 1, 0.9], "editor"),
+      ];
+    }
+    case "usd":
+      return [{
+        type: "mesh",
+        pos: [0, 0, 0],
+        quat: IDENTITY,
+        size: [],
+        usdNode: { import: item.params.import, node: item.params.node, scale: item.scale },
+        rgba: [0.8, 0.8, 0.8, 1],
+        role: "visual",
       }];
     case "light":
       // a bulb to pick it by in the editor; the light itself is in Body.lights
@@ -1343,11 +1391,15 @@ export function buildWorld(project: Project, assets: Record<string, MeshAsset>):
       }
     }
   }
-  const spawns = project.spawns.map((s) => ({
-    name: s.name,
-    pos: [s.position[0], s.position[1], s.position[2] + (elevation.get(s.floor) ?? 0)] as Vec3,
-    yaw: s.yaw,
-  }));
+  const spawns = project.items.flatMap((s) =>
+    s.kind === "spawn"
+      ? [{
+        name: s.name,
+        pos: [s.position[0], s.position[1], s.position[2] + (elevation.get(s.floor) ?? 0)] as Vec3,
+        yaw: 2 * Math.atan2(s.rotation[2], s.rotation[3]),
+      }]
+      : []
+  );
   const cameras = (project.views ?? []).map((view) => ({
     name: view.key,
     label: view.name,

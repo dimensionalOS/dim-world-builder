@@ -57,7 +57,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/nature-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 360,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 89,
+        "error": 1.01972
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 22,
+        "error": 1.53206
+      }
+    ]
   },
   {
     "id": "barrel",
@@ -134,7 +154,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/Barrel_01",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 2682,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 669,
+        "error": 0.03537
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 207,
+        "error": 0.22426
+      }
+    ]
   },
   {
     "id": "bed_double",
@@ -203,7 +243,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 264,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 264,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 264,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "bed_single",
@@ -267,7 +327,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 214,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 214,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 214,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "berry_bush",
@@ -324,7 +404,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/ultimatenature.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 891,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 222,
+        "error": 0.34804
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 55,
+        "error": 0.67925
+      }
+    ]
   },
   {
     "id": "big_bowl",
@@ -402,7 +502,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/wooden_bowl_01",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 4000,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 1000,
+        "error": 0.0344
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 249,
+        "error": 0.05648
+      }
+    ]
   },
   {
     "id": "birch_tree",
@@ -480,7 +600,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/ultimatenature.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 1704,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 468,
+        "error": 0.86483
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 159,
+        "error": 1.35545
+      }
+    ]
   },
   {
     "id": "book_pile",
@@ -540,7 +680,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/ultimaterpg.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 1420,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 347,
+        "error": 0.04057
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 83,
+        "error": 0.12194
+      }
+    ]
   },
   {
     "id": "bookcase",
@@ -591,7 +751,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 320,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 82,
+        "error": 0.27765
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 82,
+        "error": 0.27765
+      }
+    ]
   },
   {
     "id": "bookcase_closed",
@@ -642,7 +822,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 372,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 93,
+        "error": 0.19744
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 93,
+        "error": 0.19744
+      }
+    ]
   },
   {
     "id": "boulder",
@@ -682,7 +882,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/ultimatenature.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 72,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 18,
+        "error": 0.87935
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 4,
+        "error": 1.21567
+      }
+    ]
   },
   {
     "id": "broom",
@@ -756,7 +976,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/plastic_broom",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3999,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 999,
+        "error": 0.53389
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 265,
+        "error": 0.59182
+      }
+    ]
   },
   {
     "id": "bunk_bed",
@@ -825,7 +1065,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 580,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 355,
+        "error": 0.38865
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 325,
+        "error": 0.42927
+      }
+    ]
   },
   {
     "id": "bush",
@@ -860,7 +1120,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/ultimatenature.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 364,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 91,
+        "error": 0.4771
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 22,
+        "error": 0.72653
+      }
+    ]
   },
   {
     "id": "bush_small",
@@ -910,7 +1190,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/nature-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 104,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 26,
+        "error": 0.22939
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 6,
+        "error": 0.42859
+      }
+    ]
   },
   {
     "id": "cardboard_box",
@@ -980,7 +1280,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/survival-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 124,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 31,
+        "error": 0.11489
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 12,
+        "error": 0.12845
+      }
+    ]
   },
   {
     "id": "chair",
@@ -1025,7 +1345,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 170,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 42,
+        "error": 0.12261
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 19,
+        "error": 0.59238
+      }
+    ]
   },
   {
     "id": "coffee_cup",
@@ -1094,7 +1434,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/food-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 232,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 58,
+        "error": 0.03073
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 14,
+        "error": 0.0704
+      }
+    ]
   },
   {
     "id": "computer_monitor",
@@ -1128,7 +1488,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 72,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 19,
+        "error": 0.21855
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 6,
+        "error": 0.48062
+      }
+    ]
   },
   {
     "id": "desk",
@@ -1179,7 +1559,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 198,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 82,
+        "error": 0.12794
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 53,
+        "error": 0.73229
+      }
+    ]
   },
   {
     "id": "desk_corner",
@@ -1231,7 +1631,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 250,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 94,
+        "error": 0.17668
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 60,
+        "error": 0.70022
+      }
+    ]
   },
   {
     "id": "desk_fan",
@@ -1291,7 +1711,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://poly.pizza/m/OlTLyyXoXY",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 294,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 73,
+        "error": 0.08637
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 18,
+        "error": 0.22875
+      }
+    ]
   },
   {
     "id": "desk_lamp",
@@ -1380,7 +1820,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/desk_lamp_arm_01",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 4000,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 999,
+        "error": 0.0341
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 248,
+        "error": 0.13456
+      }
+    ]
   },
   {
     "id": "desktop_tower",
@@ -1421,7 +1881,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://poly.pizza/m/7KNoiQlSxi",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 324,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 80,
+        "error": 0.20856
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 20,
+        "error": 0.23851
+      }
+    ]
   },
   {
     "id": "doorway",
@@ -1465,7 +1945,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 188,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 66,
+        "error": 1.21535
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 36,
+        "error": 1.25613
+      }
+    ]
   },
   {
     "id": "drawer_cabinet",
@@ -1561,7 +2061,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/drawer_cabinet",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3996,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 997,
+        "error": 0.40383
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 248,
+        "error": 0.42337
+      }
+    ]
   },
   {
     "id": "dresser",
@@ -1612,7 +2132,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/houseinterior.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 404,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 114,
+        "error": 0.82119
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 43,
+        "error": 1.00169
+      }
+    ]
   },
   {
     "id": "dumpster",
@@ -1695,7 +2235,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/city-kit-roads",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 234,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 108,
+        "error": 1.09794
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 80,
+        "error": 1.09972
+      }
+    ]
   },
   {
     "id": "fence",
@@ -1737,7 +2297,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/survival-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 48,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 48,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 48,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "fire_hydrant",
@@ -1832,7 +2412,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/fire_hydrant",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3997,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 1007,
+        "error": 0.13537
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 260,
+        "error": 0.25252
+      }
+    ]
   },
   {
     "id": "fire_pit",
@@ -1910,7 +2510,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/stone_fire_pit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3887,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 971,
+        "error": 0.09198
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 242,
+        "error": 0.17013
+      }
+    ]
   },
   {
     "id": "fire_ring",
@@ -1961,7 +2581,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/nature-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 264,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 66,
+        "error": 0.13238
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 16,
+        "error": 0.26199
+      }
+    ]
   },
   {
     "id": "floor_lamp",
@@ -2003,7 +2643,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 76,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 76,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 76,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "floor_lamp_square",
@@ -2063,7 +2723,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 60,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 60,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 60,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "fridge",
@@ -2109,7 +2789,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 436,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 242,
+        "error": 0.71779
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 218,
+        "error": 0.71779
+      }
+    ]
   },
   {
     "id": "garden_hose",
@@ -2205,7 +2905,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/garden_hose_wall_mounted_01",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3998,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 999,
+        "error": 0.05684
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 641,
+        "error": 0.1143
+      }
+    ]
   },
   {
     "id": "hand_basket",
@@ -2292,7 +3012,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/mini-market",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 288,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 71,
+        "error": 0.10121
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 18,
+        "error": 0.21857
+      }
+    ]
   },
   {
     "id": "houseplant_round",
@@ -2352,7 +3092,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/houseinterior.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 492,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 127,
+        "error": 0.1937
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 39,
+        "error": 0.30278
+      }
+    ]
   },
   {
     "id": "houseplant_tall",
@@ -2421,7 +3181,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/houseinterior.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 412,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 107,
+        "error": 0.17805
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 34,
+        "error": 0.27528
+      }
+    ]
   },
   {
     "id": "microwave",
@@ -2474,7 +3254,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 152,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 152,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 152,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "monobloc_chair",
@@ -2570,7 +3370,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/plastic_monobloc_chair_01",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3356,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 839,
+        "error": 0.06792
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 279,
+        "error": 0.26603
+      }
+    ]
   },
   {
     "id": "motorcycle",
@@ -2630,7 +3450,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://poly.pizza/m/j20srJUjpB",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 1500,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 379,
+        "error": 0.5639
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 123,
+        "error": 0.57565
+      }
+    ]
   },
   {
     "id": "office_chair",
@@ -2690,7 +3530,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 588,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 146,
+        "error": 0.44161
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 34,
+        "error": 0.54577
+      }
+    ]
   },
   {
     "id": "office_desk",
@@ -2747,7 +3607,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/metal_office_desk",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 6898,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 1766,
+        "error": 0.21187
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 1282,
+        "error": 0.48156
+      }
+    ]
   },
   {
     "id": "pine_tree",
@@ -2807,7 +3687,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/ultimatenature.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 1911,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 519,
+        "error": 1.46774
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 171,
+        "error": 2.5116
+      }
+    ]
   },
   {
     "id": "plant_tabletop",
@@ -2863,7 +3763,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 102,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 102,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 102,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "plate",
@@ -2920,7 +3840,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/food-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 140,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 35,
+        "error": 0.05018
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 20,
+        "error": 0.05162
+      }
+    ]
   },
   {
     "id": "potted_plant",
@@ -2979,7 +3919,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 60,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 60,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 60,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "potted_plant_leafy",
@@ -3065,7 +4025,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/potted_plant_02",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3998,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 998,
+        "error": 0.17352
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 253,
+        "error": 0.25181
+      }
+    ]
   },
   {
     "id": "potted_plant_small",
@@ -3161,7 +4141,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/potted_plant_04",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 8929,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 2230,
+        "error": 0.05889
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 820,
+        "error": 0.05709
+      }
+    ]
   },
   {
     "id": "potted_plant_tall",
@@ -3257,7 +4257,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/potted_plant_01",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3999,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 997,
+        "error": 0.13734
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 1463,
+        "error": 0.53389
+      }
+    ]
   },
   {
     "id": "rock_flat",
@@ -3287,7 +4307,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/nature-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 80,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 26,
+        "error": 0.26163
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 13,
+        "error": 0.69596
+      }
+    ]
   },
   {
     "id": "rock_mossy",
@@ -3337,7 +4377,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/ultimatenature.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 78,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 27,
+        "error": 0.16668
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 16,
+        "error": 0.46906
+      }
+    ]
   },
   {
     "id": "rock_small",
@@ -3418,7 +4478,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/rock_07",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3999,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 998,
+        "error": 0.03723
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 249,
+        "error": 0.0552
+      }
+    ]
   },
   {
     "id": "rock_tall",
@@ -3476,7 +4556,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/nature-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 136,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 62,
+        "error": 0.29069
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 44,
+        "error": 0.61341
+      }
+    ]
   },
   {
     "id": "shelving_unit",
@@ -3522,7 +4622,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/houseinterior.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 220,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 54,
+        "error": 0.14098
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 13,
+        "error": 0.63812
+      }
+    ]
   },
   {
     "id": "shoe_pile",
@@ -3591,7 +4711,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://poly.pizza/m/7XCvej7wZU",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 2008,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 501,
+        "error": 0.14465
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 123,
+        "error": 0.21892
+      }
+    ]
   },
   {
     "id": "shopping_cart",
@@ -3687,7 +4827,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/mini-market",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 384,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 96,
+        "error": 0.20561
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 32,
+        "error": 0.45851
+      }
+    ]
   },
   {
     "id": "sofa",
@@ -3756,7 +4916,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/sofa_02",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 2728,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 680,
+        "error": 0.18786
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 168,
+        "error": 0.51553
+      }
+    ]
   },
   {
     "id": "statue",
@@ -3852,7 +5032,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/gothic_statue",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 4000,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 1000,
+        "error": 0.19987
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 250,
+        "error": 0.36411
+      }
+    ]
   },
   {
     "id": "steel_shelves",
@@ -3939,7 +5139,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/steel_frame_shelves_01",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 4348,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 1153,
+        "error": 0.02621
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 1153,
+        "error": 0.02621
+      }
+    ]
   },
   {
     "id": "suitcase",
@@ -4008,7 +5228,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/vintage_suitcase",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3999,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 999,
+        "error": 0.12487
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 248,
+        "error": 0.15684
+      }
+    ]
   },
   {
     "id": "table",
@@ -4049,7 +5289,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 120,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 30,
+        "error": 0.32415
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 23,
+        "error": 0.60681
+      }
+    ]
   },
   {
     "id": "table_fan",
@@ -4095,7 +5355,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://poly.pizza/m/QdOxYDGjhN",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 7298,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 1826,
+        "error": 0.05677
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 458,
+        "error": 0.14244
+      }
+    ]
   },
   {
     "id": "tire",
@@ -4173,7 +5453,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/old_tyre",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 2880,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 720,
+        "error": 0.05139
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 180,
+        "error": 0.08526
+      }
+    ]
   },
   {
     "id": "tool_box",
@@ -4260,7 +5560,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/metal_toolbox",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3996,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 1104,
+        "error": 0.09785
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 382,
+        "error": 0.10154
+      }
+    ]
   },
   {
     "id": "tool_cart",
@@ -4356,7 +5676,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/tool_cart",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 4000,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 1000,
+        "error": 0.15484
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 250,
+        "error": 0.29481
+      }
+    ]
   },
   {
     "id": "traffic_cone",
@@ -4395,7 +5735,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/city-kit-roads",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 66,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 16,
+        "error": 0.35103
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 4,
+        "error": 0.61504
+      }
+    ]
   },
   {
     "id": "trash_bag",
@@ -4473,7 +5833,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/trashbag",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 4482,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 1119,
+        "error": 0.07782
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 279,
+        "error": 0.10927
+      }
+    ]
   },
   {
     "id": "trash_can_large",
@@ -4504,7 +5884,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/houseinterior.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 646,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 160,
+        "error": 0.10786
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 81,
+        "error": 0.18822
+      }
+    ]
   },
   {
     "id": "trash_can_metal",
@@ -4591,7 +5991,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/metal_trash_can",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3998,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 997,
+        "error": 0.15034
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 249,
+        "error": 0.5441
+      }
+    ]
   },
   {
     "id": "trash_can_round",
@@ -4639,7 +6059,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/houseinterior.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 380,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 94,
+        "error": 0.06736
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 49,
+        "error": 0.12175
+      }
+    ]
   },
   {
     "id": "trash_can_small",
@@ -4678,7 +6118,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/furniture-kit",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 68,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 68,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 68,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "trash_can_wheelie",
@@ -4738,7 +6198,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/houseinterior.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 739,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 183,
+        "error": 0.18778
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 44,
+        "error": 0.30698
+      }
+    ]
   },
   {
     "id": "tree",
@@ -4798,7 +6278,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/ultimatenature.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 2888,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 722,
+        "error": 1.23569
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 180,
+        "error": 2.60322
+      }
+    ]
   },
   {
     "id": "vending_machine",
@@ -4880,7 +6380,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://kenney.nl/assets/mini-arcade",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 176,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 43,
+        "error": 1.0782
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 11,
+        "error": 1.39406
+      }
+    ]
   },
   {
     "id": "water_bottle",
@@ -4917,7 +6437,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://quaternius.com/packs/survivalpack.html",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 168,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 63,
+        "error": 0.06574
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 36,
+        "error": 0.22237
+      }
+    ]
   },
   {
     "id": "water_jug",
@@ -4995,7 +6535,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/plastic_bottle_gallon",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 3999,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 999,
+        "error": 0.06337
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 248,
+        "error": 0.07153
+      }
+    ]
   },
   {
     "id": "wet_floor_sign",
@@ -5039,7 +6599,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/WetFloorSign_01",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 228,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 56,
+        "error": 0.09374
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 14,
+        "error": 0.6126
+      }
+    ]
   },
   {
     "id": "wooden_crate",
@@ -5117,7 +6697,27 @@
     ],
     "license": "CC0-1.0",
     "source": "https://polyhaven.com/a/wooden_crate_01",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 6576,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 1644,
+        "error": 0.30893
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 818,
+        "error": 0.30893
+      }
+    ]
   },
   {
     "id": "sit_stand_desk",
@@ -5175,7 +6775,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 108,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 108,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 108,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "mesh_office_chair",
@@ -5244,7 +6864,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 756,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 756,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 756,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "papasan_chair",
@@ -5304,7 +6944,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 704,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 176,
+        "error": 0.35372
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 42,
+        "error": 0.39833
+      }
+    ]
   },
   {
     "id": "rolling_whiteboard",
@@ -5358,7 +7018,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 288,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 288,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 288,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "storage_bin_clear",
@@ -5397,7 +7077,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 72,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 72,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 72,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "equipment_case",
@@ -5453,7 +7153,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 228,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 228,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 228,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "hardshell_suitcase",
@@ -5523,7 +7243,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 336,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 336,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 336,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "bin_cart",
@@ -5580,7 +7320,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 404,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 404,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 404,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "sofa_module",
@@ -5611,7 +7371,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 36,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 36,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 36,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "ottoman_block",
@@ -5640,7 +7420,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 24,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 24,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 24,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "power_rack",
@@ -5711,7 +7511,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 312,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 312,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 312,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "exercise_bike",
@@ -5777,7 +7597,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 560,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 428,
+        "error": 0.25532
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 394,
+        "error": 0.26695
+      }
+    ]
   },
   {
     "id": "robot_dog_lying",
@@ -5845,7 +7685,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 864,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 324,
+        "error": 0.05151
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 180,
+        "error": 0.06048
+      }
+    ]
   },
   {
     "id": "humanoid_gantry",
@@ -5915,7 +7775,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 792,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 792,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 792,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "cardboard_box_small",
@@ -5953,7 +7833,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 24,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 24,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 24,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "cardboard_box_large",
@@ -5990,7 +7890,27 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 24,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 24,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 24,
+        "error": 0.0
+      }
+    ]
   },
   {
     "id": "cardboard_box_stack",
@@ -6030,6 +7950,26 @@
     ],
     "license": "CC0-1.0",
     "source": "procedural: tools/procedural_assets.py",
-    "frame": "z-up"
+    "frame": "z-up",
+    "levels": [
+      {
+        "name": "high",
+        "file": "visual.glb",
+        "triangles": 48,
+        "error": 0.0
+      },
+      {
+        "name": "medium",
+        "file": "visual_medium.glb",
+        "triangles": 48,
+        "error": 0.0
+      },
+      {
+        "name": "low",
+        "file": "visual_low.glb",
+        "triangles": 48,
+        "error": 0.0
+      }
+    ]
   }
 ]

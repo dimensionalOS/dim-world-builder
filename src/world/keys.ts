@@ -1,4 +1,4 @@
-// Every item's readable id ("bed_2"): the entity name in the exported scene.json, so tasks and nav goals can name
+// Every item's readable id ("bed_2"): its name in the exported scene, so tasks and nav goals can name
 // things ("within 0.3 m of bed_2"). Unique within a world; the editor lets you rename it.
 
 import type { CameraView, Item, Project } from "./types.ts";
@@ -25,6 +25,8 @@ function base(item: Item): string {
 /** the next free `<base>_<n>` among the keys already used */
 export function nextKey(item: Item, used: Set<string>): string {
   const b = base(item);
+  // an imported prim's name already says which one it is (hydrant_obj0078): kept bare while free
+  if (item.kind === "usd" && !used.has(b)) return b;
   for (let n = 1;; n++) {
     const key = `${b}_${n}`;
     if (!used.has(key)) return key;

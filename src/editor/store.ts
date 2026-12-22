@@ -1,6 +1,7 @@
 // The editor's state: the project (with undo), the selection, the tool. A tiny external store so the 3D view (outside
 // React's render) and the panels read the same thing.
 
+import { withSpawnItems } from "../world/spawns.ts";
 import { useSyncExternalStore } from "react";
 import { emptyProject, newId, randomHex } from "../world/defaults.ts";
 import type {
@@ -60,11 +61,16 @@ export interface EditorState {
   gizmo: Gizmo;
   mode: Mode;
   snap: boolean;
+  /** colliders drawn over the world: built-in items' collision shapes and every imported USD prim's */
   showCollision: boolean;
+  /** viewer mode: the live robot's lidar */
+  showLidar: boolean;
   /** the costly eye candy (grass, soft shadows, floor occlusion, surface detail, sky), each switchable; per viewer */
   fancy: Fancy;
   /** play the moving objects along their paths in the editor, as the simulation will */
   previewMotion: boolean;
+  /** the view drawn by usdcam (the Rust renderer) from the saved world's USD, over the editor's own */
+  rustRender: boolean;
   /** the item whose mover path clicks on the ground extend */
   drawingPath: string | null;
   /** clicks place a labeled point, extend a labeled path or area, or stick an AprilTag on a wall */
@@ -91,8 +97,10 @@ let state: EditorState = {
   mode: "edit",
   snap: false,
   showCollision: false,
+  showLidar: false,
   fancy: loadFancy(),
   previewMotion: false,
+  rustRender: false,
   drawingPath: null,
   navTool: null,
   labelTarget: null,
@@ -167,7 +175,7 @@ export function redo() {
 
 export function loadProject(loaded: Project) {
   coalesceKey = null;
-  const project = withAnnotations(keyedProject(loaded));
+  const project = keyedProject(withSpawnItems(withAnnotations(loaded)));
   set({
     project,
     selected: null,
@@ -182,7 +190,7 @@ export function loadProject(loaded: Project) {
 /** the open world changed elsewhere (an agent, through the API): take its version as one undoable step, keeping the view and what's still selected */
 export function refreshProject(loaded: Project) {
   coalesceKey = null;
-  const project = withAnnotations(keyedProject(loaded));
+  const project = keyedProject(withSpawnItems(withAnnotations(loaded)));
   const ids = new Set(project.items.map((i) => i.id));
   const selection = state.selection.filter((id) => ids.has(id));
   set({
@@ -272,6 +280,7 @@ export const setGizmo = (gizmo: Gizmo) => set({ gizmo });
 export const setMode = (mode: Mode) => set({ mode, drawingPath: null });
 export const setSnap = (snap: boolean) => set({ snap });
 export const setShowCollision = (showCollision: boolean) => set({ showCollision });
+export const setShowLidar = (showLidar: boolean) => set({ showLidar });
 export const setFancy = (change: Partial<Fancy>) => {
   const fancy = { ...state.fancy, ...change, chosen: true };
   try {
@@ -281,6 +290,18 @@ export const setFancy = (change: Partial<Fancy>) => {
   }
   set({ fancy });
 };
+
+/** the costly features, most costly first: what a slow device gives up first */
+const COSTLIEST_FIRST = ["grass", "shadows", "occlusion", "detail", "sky"] as const;
+
+/** frames are being dropped while drawing: turn off the costliest feature still on (never what the viewer chose) */
+export function easeRendering(): string | null {
+  if (state.fancy.chosen || !state.fancy.on) return null;
+  const feature = COSTLIEST_FIRST.find((f) => state.fancy[f]);
+  if (!feature) return null;
+  set({ fancy: { ...state.fancy, [feature]: false } });
+  return feature;
+}
 
 /** whether a fancy feature is drawn: the switch on, and that feature on */
 export const fancyOn = (f: Fancy, feature: Exclude<keyof Fancy, "on" | "chosen">) =>
@@ -294,6 +315,7 @@ export function noticeRenderer(name: string) {
   }
 }
 export const setPreviewMotion = (previewMotion: boolean) => set({ previewMotion });
+export const setRustRender = (rustRender: boolean) => set({ rustRender });
 export const setDrawingPath = (drawingPath: string | null) => set({ drawingPath, navTool: null });
 
 export function selectedItem(): Item | null {
@@ -479,10 +501,11 @@ export function addLabelPoint(point: Vec3) {
     ...(tags.includes(NAV_MAPPING)
       ? {
         props: {
-          start_spawn: (state.project.spawns[0]?.name ?? "default").toLowerCase().replace(
-            /[^a-z0-9]+/g,
-            "_",
-          ),
+          start_spawn: (state.project.items.find((i) => i.kind === "spawn")?.name ?? "default")
+            .toLowerCase().replace(
+              /[^a-z0-9]+/g,
+              "_",
+            ),
         },
       }
       : {}),

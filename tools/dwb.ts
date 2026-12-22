@@ -60,11 +60,18 @@ const endpoints: Endpoint[] = Object.entries(contract.provides.paths).flatMap(([
   })
 );
 
-/** "POST api/project/items" -> "project-items"; a GET and a POST of one path get get-/save- prefixes */
+/** "POST api/project/items" -> "project-items"; methods sharing a path get get-/save-/update-/delete- prefixes */
+const PREFIX: Record<string, string> = {
+  GET: "get",
+  POST: "save",
+  PUT: "put",
+  PATCH: "update",
+  DELETE: "delete",
+};
 function commandName(endpoint: Endpoint, all: Endpoint[]): string {
   const base = endpoint.path.replace(/^api\//, "").replace(/\//g, "-");
   const shared = all.filter((e) => e.path === endpoint.path).length > 1;
-  return shared ? `${endpoint.method === "GET" ? "get" : "save"}-${base}` : base;
+  return shared ? `${PREFIX[endpoint.method] ?? endpoint.method.toLowerCase()}-${base}` : base;
 }
 
 async function value(raw: string, type: string): Promise<unknown> {

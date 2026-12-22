@@ -75,6 +75,7 @@ const side = (key: string, name: string, kind: string, structure: boolean) => ({
   name,
   kind,
   structure,
+  asImported: false,
 });
 export const CLIPS: Clip[] = [
   {
@@ -127,5 +128,7 @@ globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   if (api?.startsWith("internal/projects/") && method === "PUT") {
     return Promise.resolve(json({ saved: "office_555", version: "v1" }));
   }
-  return Promise.resolve(method === "GET" ? json({ error: "not in the theme test" }, 404) : json({ ok: true }));
+  return Promise.resolve(
+    method === "GET" ? json({ error: "not in the theme test" }, 404) : json({ ok: true }),
+  );
 };

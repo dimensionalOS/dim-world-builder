@@ -29,14 +29,17 @@
             localStorage.setItem("dimos.theme", skin);
             localStorage.setItem("portal.theme", skin);
           }
-          root.dataset.skin = skin || localStorage.getItem("dimos.theme") || localStorage.getItem("portal.theme") || "portal";
+          root.dataset.skin = skin || localStorage.getItem("dimos.theme") ||
+            localStorage.getItem("portal.theme") || "portal";
           const corners = localStorage.getItem("portal.corners");
           if (corners === "sharp" || corners === "rounded") root.dataset.corners = corners;
         } catch {
           root.dataset.skin = skin || "portal";
         }
         if (location.pathname.startsWith("/apps/")) {
-          document.write('<link rel="stylesheet" href="/theme.css" data-dim-desktop-theme>');
+          document.write(
+            '<link rel="stylesheet" href="/theme.css" data-dim-desktop-theme>',
+          );
         }
       }
     </script>

@@ -13,7 +13,12 @@ export function themeColor(css: string, fallback = "gray"): THREE.Color {
   const name = /^var\((--[a-z0-9-]+)/.exec(css)?.[1];
   const value = name ? themeValues[name] : undefined;
   if (value?.kind === "color") {
-    return new THREE.Color().setRGB(value.rgba[0], value.rgba[1], value.rgba[2], THREE.SRGBColorSpace);
+    return new THREE.Color().setRGB(
+      value.rgba[0],
+      value.rgba[1],
+      value.rgba[2],
+      THREE.SRGBColorSpace,
+    );
   }
   if (!probe) {
     probe = document.createElement("span");

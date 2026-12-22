@@ -1,13 +1,12 @@
 import { saveCamera } from "./editor/saved_camera.ts";
 import { Component, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
-import type { Object3D } from "three";
 import * as api from "./api.ts";
 import {
   Button,
   ButtonGroup,
   Checkbox,
   CodeBlock,
+  dismissToast,
   Field,
   IconButton,
   List,
@@ -24,7 +23,7 @@ import {
   Toggle,
   useBackendEvents,
 } from "./ui.ts";
-import { emptyProject } from "./world/defaults.ts";
+import { emptyProject, randomHex } from "./world/defaults.ts";
 import { testCourse } from "./world/examples.ts";
 import { clutterYard } from "./world/examples_clutter.ts";
 import { office555 } from "./world/examples_office.ts";
@@ -45,6 +44,7 @@ import { layoutCss, Sheet, SidePanel, usePhone } from "./editor/Layout.tsx";
 import {
   addItem,
   duplicateItem,
+  edit,
   getState,
   groupSelection,
   loadProject,
@@ -63,7 +63,9 @@ import {
   setMode,
   setNavTool,
   setPreviewMotion,
+  setRustRender,
   setShowCollision,
+  setShowLidar,
   setSnap,
   subscribe,
   undo,
@@ -72,6 +74,8 @@ import {
   useMenu,
 } from "./editor/store.ts";
 import { makeItem } from "./world/defaults.ts";
+import { importItems, type ImportMeta } from "./world/usd_read.ts";
+import { oneAtATime } from "./editor/one_at_a_time.ts";
 import { cameraListeners, view } from "./editor/palette.ts";
 
 type Tab = "shapes" | "items" | "builders" | "scene" | "nav" | "views";
@@ -83,7 +87,6 @@ export function App() {
   const [exporting, setExporting] = useState(false);
   const mode = useEditor((s) => s.mode);
   const project = useEditor((s) => s.project);
-  const revision = useEditor((s) => s.revision);
   const assetMap = useAssetMap(assets);
 
   const refreshAssets = useCallback(
@@ -97,18 +100,36 @@ export function App() {
     refreshAssets();
     // ?open=<name>: a saved world (POST api/open sends Desktop here); #example opens the test course (handy for
     // demos); otherwise the last world worked on
-    const asked = new URLSearchParams(location.search).get("open");
+    // ?open=<a saved world, or a USD file or folder on this machine>&render=rust (the Rust render on)
+    const query = new URLSearchParams(location.search);
+    const asked = query.get("open");
+    if (query.get("render") === "rust") setRustRender(true);
     if (asked) {
       history.replaceState(null, "", location.pathname + location.hash);
-      openSaved(asked);
+      localStorageSet("dim-world-builder.seen-at", String(Date.now()));
+      if (/^[~/]|\.usd[acz]?$/i.test(asked)) {
+        const opening = toast({ title: "Open", message: `Opening ${asked}…`, durationMs: 0 });
+        api.openWorld({ path: asked, show: false }).then((r) => openSaved(r.opened)).catch((e) =>
+          toast({ title: "Open", message: `${asked}: ${e}`, tone: "danger" })
+        ).finally(() => dismissToast(opening));
+      } else openSaved(asked);
       return;
     }
     if (location.hash === "#example" || location.hash === "#clutter") {
       loadProject(location.hash === "#example" ? testCourse() : clutterYard());
       return;
     }
+    // a world opened for the user (POST api/open) since this browser last loaded the page wins over the one it had
     const last = localStorageGet("dim-world-builder.project");
-    if (last) api.loadProject(last).then(loadSaved).catch(() => {});
+    const seen = Number(localStorageGet("dim-world-builder.seen-at") ?? 0);
+    localStorageSet("dim-world-builder.seen-at", String(Date.now()));
+    api.json<{ name?: string; at?: number }>("api/internal/last-opened").catch(
+      () => ({} as { name?: string; at?: number }),
+    )
+      .then((opened) => {
+        if (opened.name && (opened.at ?? 0) > seen) return openSaved(opened.name);
+        if (last) api.loadProject(last).then(loadSaved).catch(() => {});
+      });
   }, [refreshAssets]);
 
   // POST api/open (an agent, or this page's own Open dialog) announces the world to switch to
@@ -123,20 +144,29 @@ export function App() {
     }
   }, { topic: "changed" });
 
-  // POST api/pages/reload: a full reload (a new build), after saving what's unsaved; a refused save keeps the page as is
+  // POST api/pages/reload: a full reload (a new build); a page with unsaved edits keeps them and says so
   useBackendEvents((event: { world?: string }) => {
     if (event?.world && event.world !== packageName(getState().project.name)) return;
-    if (autosaveHeld) return;
     if (getState().revision === savedRevision) location.reload();
-    else save(false).finally(() => !autosaveHeld && location.reload());
+    else {
+      toast({
+        id: "reload-held",
+        title: "New version",
+        message: "World Builder was updated: Save your edits, then reload the page to get it",
+        tone: "warn",
+        durationMs: 0,
+      });
+    }
   }, { topic: "reload" });
 
-  // autosave: the project file in the app's data folder, a moment after the last change
+  // edits go to disk only on Save: leaving with unsaved ones asks first
   useEffect(() => {
-    if (revision === 0 || autosaveHeld) return;
-    const timer = setTimeout(() => save(false), 800);
-    return () => clearTimeout(timer);
-  }, [revision]);
+    const warn = (e: BeforeUnloadEvent) => {
+      if (getState().revision !== savedRevision) e.preventDefault();
+    };
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, []);
 
   useSelectionReport();
   useCameraReport();
@@ -201,10 +231,12 @@ export function App() {
     </>
   );
   const inspector = <Inspector assets={assets} />;
+  const dropping = useFileDrop(refreshAssets);
 
   return (
     <div
       className={phone ? "dwb-phone" : undefined}
+      data-dropping={dropping || undefined}
       style={{
         position: "fixed",
         inset: 0,
@@ -215,6 +247,23 @@ export function App() {
       }}
     >
       <style>{layoutCss}</style>
+      {dropping && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 12,
+            zIndex: 20,
+            pointerEvents: "none",
+            display: "grid",
+            placeItems: "center",
+            border: "2px dashed var(--dimos-desktop--primary--fg--accent)",
+            borderRadius: "var(--dimos-desktop--effect--radius-lg)",
+          }}
+          data-testid="drop-zone"
+        >
+          <Text>Drop a .glb, .gltf, .obj or USD file to import it where you drop it</Text>
+        </div>
+      )}
       <header
         style={{
           display: "flex",
@@ -269,7 +318,11 @@ export function App() {
             side="left"
             storageKey="dim-world-builder.panel-left"
             defaultWidth={330}
-            style={{ display: "flex", flexDirection: "column", background: "var(--dimos-desktop--primary--bg--panel)" }}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              background: "var(--dimos-desktop--primary--bg--panel)",
+            }}
           >
             {toolPanel}
           </SidePanel>
@@ -302,7 +355,11 @@ export function App() {
             side="right"
             storageKey="dim-world-builder.panel-right"
             defaultWidth={320}
-            style={{ display: "flex", flexDirection: "column", background: "var(--dimos-desktop--primary--bg--panel)" }}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              background: "var(--dimos-desktop--primary--bg--panel)",
+            }}
           >
             {/* the scroller is inside, so the resize edge (over the border) isn't clipped */}
             <div
@@ -384,6 +441,17 @@ export function App() {
             position: [view.center[0], view.center[1], 0],
           }));
         }}
+        onUsd={(id, meta) => {
+          const { project } = getState();
+          const floor = project.floors.find((f) => f.id === project.activeFloor) ??
+            project.floors[0];
+          const { record, items } = importItems(id, meta, floor.id, floor.elevation, newItemId);
+          edit((p) => ({
+            ...p,
+            usdImports: [...(p.usdImports ?? []), record],
+            items: [...p.items, ...items],
+          }));
+        }}
       />
       <ExportDialog open={exporting} onClose={() => setExporting(false)} />
       <ItemMenu />
@@ -402,19 +470,27 @@ let lastOpened = { name: "", at: 0 };
 function openSaved(name: string) {
   if (name === lastOpened.name && Date.now() - lastOpened.at < 3000) return;
   lastOpened = { name, at: Date.now() };
+  // a big world's first load after the server starts can take a while: say so until it's in
+  const opening = toast({ title: "Open", message: `Opening ${name}…`, durationMs: 0 });
   api.loadProject(name).then(loadSaved).catch((e) =>
     toast({ title: "Open", message: `${name}: ${e}`, tone: "danger" })
-  );
+  ).finally(() => dismissToast(opening));
 }
 
 // the revision last saved (or loaded): a newer one means edits not yet on the server
 let savedRevision = 0;
-// a save was refused (the world changed elsewhere and couldn't be merged): no autosave until the user picks
+// a save was refused (the world changed elsewhere and couldn't be merged): no merging saves until the user picks
 let autosaveHeld = false;
+// the Save button's unsaved mark follows savedRevision
+const savedListeners = new Set<() => void>();
+function setSaved(revision: number) {
+  savedRevision = revision;
+  savedListeners.forEach((listener) => listener());
+}
 
 function loadSaved(project: Project) {
   loadProject(project);
-  savedRevision = getState().revision;
+  setSaved(getState().revision);
   autosaveHeld = false;
 }
 
@@ -422,7 +498,7 @@ function loadSaved(project: Project) {
 function pullLatest(name: string) {
   return api.loadProject(name).then((project) => {
     refreshProject(project);
-    savedRevision = getState().revision;
+    setSaved(getState().revision);
     autosaveHeld = false;
   }).catch((e) => toast({ title: "Update", message: `${name}: ${e}`, tone: "danger" }));
 }
@@ -435,12 +511,12 @@ function save(announce: boolean) {
   const { project, revision } = getState();
   localStorageSet("dim-world-builder.project", project.name);
   return api.saveProject(project).then((r) => {
-    savedRevision = Math.max(savedRevision, revision);
+    setSaved(Math.max(savedRevision, revision));
     autosaveHeld = false;
     // edits made while it saved go out with the next save (and its merge)
     if (r.merged && getState().revision === revision) {
       refreshProject(r.merged);
-      savedRevision = getState().revision;
+      setSaved(getState().revision);
     }
     if (r.merged) {
       toast({
@@ -475,17 +551,22 @@ function save(announce: boolean) {
   });
 }
 
-/** the open world was changed through the API: take it live; with unsaved edits here, save them now (merged into it) */
+/** the open world was changed through the API: take it live; with unsaved edits here, keep them (Save merges them in) */
 function changedElsewhere(name: string) {
   if (autosaveHeld) return;
   if (getState().revision === savedRevision) {
     pullLatest(name);
     return;
   }
-  save(false);
+  toast({
+    id: "changed-elsewhere",
+    title: "Changed elsewhere",
+    message: `${name} was changed outside this page: Save adds your unsaved edits to it`,
+    tone: "warn",
+  });
 }
 
-/** save right away (autosave also does, a moment after each change); says where it went */
+/** the only way a page's edits reach disk; says where they went */
 function saveNow() {
   save(true);
 }
@@ -564,6 +645,7 @@ function EditToolbar({ phone }: { phone: boolean }) {
   const snap = useEditor((s) => s.snap);
   const showCollision = useEditor((s) => s.showCollision);
   const previewMotion = useEditor((s) => s.previewMotion);
+  const rustRender = useEditor((s) => s.rustRender);
   const navTool = useEditor((s) => s.navTool);
   const [more, setMore] = useState(false);
   const switches = (
@@ -577,6 +659,13 @@ function EditToolbar({ phone }: { phone: boolean }) {
         data-testid="show-collision"
       />
       <FancyToggle />
+      <Toggle
+        size="sm"
+        value={rustRender}
+        onChange={setRustRender}
+        label="Rust render"
+        data-testid="rust-render-toggle"
+      />
       <Toggle
         size="sm"
         value={previewMotion}
@@ -601,7 +690,8 @@ function EditToolbar({ phone }: { phone: boolean }) {
         gap: phone ? 6 : 8,
         padding: 6,
         borderRadius: "var(--dimos-desktop--effect--radius-lg)",
-        background: "var(--dimos-desktop--overlay--panel, var(--dimos-desktop--primary--bg--raised))",
+        background:
+          "var(--dimos-desktop--overlay--panel, var(--dimos-desktop--primary--bg--raised))",
         boxShadow: "var(--dimos-desktop--effect--shadow)",
       }}
     >
@@ -674,7 +764,8 @@ function FloorPicker() {
         gap: 4,
         padding: 6,
         borderRadius: "var(--dimos-desktop--effect--radius-lg)",
-        background: "var(--dimos-desktop--overlay--panel, var(--dimos-desktop--primary--bg--raised))",
+        background:
+          "var(--dimos-desktop--overlay--panel, var(--dimos-desktop--primary--bg--raised))",
         boxShadow: "var(--dimos-desktop--effect--shadow)",
       }}
     >
@@ -845,6 +936,20 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
       setBusy(false);
     }
   };
+  // an uploaded USD file opens as a new world holding it (the backend copies it in as an import)
+  const openUpload = async (file: File) => {
+    setBusy(true);
+    try {
+      let job = await api.usdImportStatus((await api.startUsdImportUpload(file)).job);
+      while (job.state === "running") job = await api.usdImportStatus(job.id, job.seen);
+      if (job.state === "failed" || !job.result) throw new Error(job.stage);
+      done(worldFromImport(file.name.replace(/\.[^.]+$/, ""), job.id, job.result.import));
+    } catch (error) {
+      toast({ title: "Open", message: `${file.name}: ${error}`, tone: "danger" });
+    } finally {
+      setBusy(false);
+    }
+  };
   const join = (name: string) => `${listing?.path.replace(/\/$/, "") ?? folder}/${name}`;
   return (
     <Modal
@@ -911,7 +1016,7 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
                 />
                 <Button
                   loading={busy}
-                  disabled={!folder.endsWith(".json")}
+                  disabled={!/\.(json|usd|usda|usdc|usdz)$/i.test(folder)}
                   onClick={() => openFile({ path: folder })}
                 >
                   Open path
@@ -920,12 +1025,13 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
                 <input
                   ref={upload}
                   type="file"
-                  accept=".json,application/json"
+                  accept=".usd,.usda,.usdc,.usdz,.json,application/json"
                   hidden
                   onChange={async (event) => {
                     const file = event.target.files?.[0];
                     event.target.value = "";
                     if (!file) return;
+                    if (/\.usd[acz]?$/i.test(file.name)) return await openUpload(file);
                     try {
                       await openFile({ project: JSON.parse(await file.text()) });
                     } catch (error) {
@@ -935,8 +1041,9 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
                 />
               </div>
               <Text small muted>
-                A project .json (edits keep saving back to it), or an exported world's folder (opens
-                a copy).
+                A USD file (.usda, .usdc, .usdz, .usd) or a folder holding scene.usda. A world World
+                Builder wrote keeps saving back to it; anything else opens as a copy whose top prims
+                are items. Older .json worlds open too (converted to USD).
               </Text>
               {listing?.error && <Text tone="danger">{listing.error}</Text>}
               {listing && !listing.error && (
@@ -949,7 +1056,7 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
                           key={d}
                           icon="map"
                           title={d}
-                          subtitle="exported world"
+                          subtitle="USD world"
                           onClick={() => openFile({ path: join(d) })}
                         />
                       )
@@ -982,14 +1089,33 @@ function OpenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 function SaveMenu({ phone }: { phone: boolean }) {
   const [saveAs, setSaveAs] = useState(false);
+  const revision = useEditor((s) => s.revision);
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    const listener = () => rerender((n) => n + 1);
+    savedListeners.add(listener);
+    return () => void savedListeners.delete(listener);
+  }, []);
+  const unsaved = revision !== savedRevision;
   return (
     <>
       <ButtonGroup>
         {phone
-          ? <IconButton icon="check" label="Save" onClick={saveNow} data-testid="save" />
+          ? (
+            <span style={{ position: "relative", display: "inline-flex" }}>
+              <IconButton icon="check" label={unsaved ? "Save (unsaved edits)" : "Save"} onClick={saveNow} data-testid="save" data-unsaved={unsaved} />
+              {/* the unsaved mark: a dot on the corner */}
+              {unsaved && (
+                <span
+                  aria-hidden
+                  style={{ position: "absolute", top: 4, right: 4, width: 8, height: 8, borderRadius: 4, background: "currentColor", pointerEvents: "none" }}
+                />
+              )}
+            </span>
+          )
           : (
-            <Button icon="check" size="sm" onClick={saveNow} title="Save (⌘S)" data-testid="save">
-              Save
+            <Button icon="check" size="sm" onClick={saveNow} title="Save (⌘S)" data-testid="save" data-unsaved={unsaved}>
+              {unsaved ? "Save •" : "Save"}
             </Button>
           )}
         <Menu
@@ -1002,14 +1128,14 @@ function SaveMenu({ phone }: { phone: boolean }) {
   );
 }
 
-/** write the world to a .json anywhere; from then on its saves go there too */
+/** write the world anywhere as USD (.usda with its files beside it, or one .usdz); from then on its saves go there too */
 function SaveAsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const name = useEditor((s) => s.project.name);
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
-    const fallback = `~/dimos_worlds/${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_")}.json`;
+    const fallback = `~/dimos_worlds/${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_")}.usda`;
     setPath(fallback);
     api.linkedFiles().then((links) => {
       const linked = links[name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_")];
@@ -1043,28 +1169,73 @@ function SaveAsDialog({ open, onClose }: { open: boolean; onClose: () => void })
         </Button>
       }
     >
-      <Field label="File" hint="a .json path on this machine (a folder: <name>.json in it)">
+      <Field
+        label="File"
+        hint="a .usda (its meshes and layers go beside it) or a .usdz path on this machine (a folder: <name>.usda in it)"
+      >
         <TextInput value={path} onChange={setPath} mono data-testid="save-as-path" />
       </Field>
     </Modal>
   );
 }
 
+/** a new world holding one imported USD file: its prims as items, no ground slab of its own */
+function worldFromImport(name: string, id: string, meta: ImportMeta): Project {
+  const base = emptyProject(packageName(name));
+  const project: Project = {
+    ...base,
+    floors: [{ id: "ground", name: "Ground floor", elevation: 0 }],
+    items: base.items.filter((i) => i.kind !== "spawn"),
+  };
+  const { record, items } = importItems(id, meta, "ground", 0, newItemId);
+  return { ...project, usdImports: [record], items: [...project.items, ...items] };
+}
+
+const newItemId = () => randomHex(12);
+
+const isUsd = (name: string) => /\.usd[acz]?$/i.test(name);
+
 function ImportDialog(
-  { open, onClose, onCooked }: {
+  { open, onClose, onCooked, onUsd }: {
     open: boolean;
     onClose: () => void;
     onCooked: (a: MeshAsset) => void;
+    onUsd: (id: string, meta: ImportMeta) => void;
   },
 ) {
+  const [usdPath, setUsdPath] = useState("");
+  const [usdJob, setUsdJob] = useState<api.UsdImportJob | null>(null);
+  useEffect(() => {
+    if (!usdJob || usdJob.state !== "running") return;
+    let current = true;
+    api.usdImportStatus(usdJob.id, usdJob.seen).then((next) => current && setUsdJob(next)).catch(
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [usdJob]);
+  useEffect(() => {
+    if (usdJob?.state === "done" && usdJob.result) {
+      onUsd(usdJob.id, usdJob.result.import);
+      toast({
+        title: "Imported",
+        message: `${usdJob.result.import.prims.length} prims`,
+        tone: "ok",
+      });
+    }
+  }, [usdJob?.state]);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [height, setHeight] = useState<number | null>(null);
   const [job, setJob] = useState<api.CookJob | null>(null);
   useEffect(() => {
     if (!job || job.state !== "running") return;
-    const timer = setTimeout(() => api.importStatus(job.id).then(setJob), 400);
-    return () => clearTimeout(timer);
+    let current = true;
+    api.importStatus(job.id, job.seen).then((next) => current && setJob(next)).catch(() => {});
+    return () => {
+      current = false;
+    };
   }, [job]);
   useEffect(() => {
     if (job?.state === "done" && job.asset) {
@@ -1078,16 +1249,39 @@ function ImportDialog(
   }, [job?.state]);
   const close = () => {
     setJob(null);
+    setUsdJob(null);
     setFile(null);
     onClose();
   };
+  const startUsd = async () => {
+    const { job: id } = file && isUsd(file.name)
+      ? await api.startUsdImportUpload(file)
+      : await api.startUsdImportPath(usdPath);
+    setUsdJob({ id, state: "running", stage: "copying and reading the file" });
+  };
+  const usdChosen = (file && isUsd(file.name)) || (!file && usdPath.trim() !== "");
   return (
     <Modal
       open={open}
       onClose={close}
       title="Import a 3D model"
-      footer={job?.state === "done"
+      footer={job?.state === "done" || usdJob?.state === "done"
         ? <Button variant="primary" onClick={close}>Done</Button>
+        : usdChosen
+        ? (
+          <Button
+            variant="primary"
+            icon="download"
+            loading={usdJob?.state === "running"}
+            data-testid="import-usd"
+            onClick={() =>
+              startUsd().catch((error) =>
+                toast({ title: "Import", message: String(error), tone: "danger" })
+              )}
+          >
+            Import USD
+          </Button>
+        )
         : (
           <Button
             variant="primary"
@@ -1113,11 +1307,12 @@ function ImportDialog(
         <Text small muted>
           A .glb, .gltf or .obj. Cooking turns it Z-up, sits it on the floor, splits its look by
           color for MuJoCo, and breaks it into convex pieces (CoACD) so the robot collides with its
-          real shape.
+          real shape. A USD file (.usdz, or a .usda/.usdc that references nothing) comes in as it
+          is: each top prim becomes an item, its physics and materials kept.
         </Text>
         <input
           type="file"
-          accept=".glb,.gltf,.obj"
+          accept=".glb,.gltf,.obj,.usd,.usda,.usdc,.usdz"
           data-testid="import-file"
           onChange={(e) => {
             const chosen = e.target.files?.[0] ?? null;
@@ -1125,6 +1320,27 @@ function ImportDialog(
             if (chosen && !name) setName(chosen.name.replace(/\.[^.]+$/, ""));
           }}
         />
+        <Field
+          label="Or a USD file on this machine"
+          hint="a path: the layers, meshes and textures it references come along"
+        >
+          <TextInput
+            value={usdPath}
+            onChange={setUsdPath}
+            mono
+            placeholder="~/scenes/office/scene.usda"
+            data-testid="import-usd-path"
+          />
+        </Field>
+        {usdJob && (
+          <Text
+            small
+            tone={usdJob.state === "failed" ? "danger" : undefined}
+            data-testid="usd-progress"
+          >
+            {usdJob.state === "running" ? `${usdJob.stage}…` : usdJob.stage}
+          </Text>
+        )}
         <Field label="Name">
           <TextInput value={name} onChange={setName} data-testid="import-name" />
         </Field>
@@ -1155,12 +1371,105 @@ function ImportDialog(
   );
 }
 
+const MODEL_FILE = /\.(glb|gltf|obj)$/i;
+const USD_FILE = /\.(usd|usda|usdc|usdz)$/i;
+
+/** files dropped on the page come in where they're dropped: a .glb/.gltf/.obj cooked into an asset, a USD file imported */
+function useFileDrop(refreshAssets: () => Promise<unknown>): boolean {
+  const [dropping, setDropping] = useState(false);
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files");
+    const over = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setDropping(true);
+    };
+    const leave = (event: DragEvent) => {
+      if (event.relatedTarget === null) setDropping(false);
+    };
+    const drop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setDropping(false);
+      const at = view.pointAt(event.clientX, event.clientY) ?? view.center;
+      for (const file of [...(event.dataTransfer?.files ?? [])]) {
+        importDropped(file, at, refreshAssets).catch((error) =>
+          toast({ title: "Import", message: `${file.name}: ${error}`, tone: "danger" })
+        );
+      }
+    };
+    addEventListener("dragover", over);
+    addEventListener("dragleave", leave);
+    addEventListener("drop", drop);
+    return () => {
+      removeEventListener("dragover", over);
+      removeEventListener("dragleave", leave);
+      removeEventListener("drop", drop);
+    };
+  }, [refreshAssets]);
+  return dropping;
+}
+
+async function importDropped(file: File, at: Vec3, refreshAssets: () => Promise<unknown>) {
+  const name = file.name.replace(/\.[^.]+$/, "");
+  const { project } = getState();
+  const floor = project.floors.find((f) => f.id === project.activeFloor) ?? project.floors[0];
+  if (MODEL_FILE.test(file.name)) {
+    toast({ id: `drop-${file.name}`, title: "Importing", message: `${file.name}: cooking…` });
+    let job = await api.importStatus((await api.startImport(file, name, null)).job);
+    while (job.state === "running") job = await api.importStatus(job.id, job.seen);
+    if (job.state !== "done" || !job.asset) throw new Error(job.stage);
+    await refreshAssets();
+    addItem(makeItem("mesh", { source: "import", asset: job.asset.id }, {
+      name: job.asset.name,
+      floor: floor.id,
+      position: [at[0], at[1], at[2] - floor.elevation],
+    }));
+    toast({ id: `drop-${file.name}`, title: "Imported", message: file.name, tone: "ok" });
+    return;
+  }
+  if (!USD_FILE.test(file.name)) {
+    throw new Error("drop a .glb, .gltf, .obj or a USD file (.usd, .usda, .usdc, .usdz)");
+  }
+  toast({ id: `drop-${file.name}`, title: "Importing", message: `${file.name}: reading…` });
+  let job = await api.usdImportStatus((await api.startUsdImportUpload(file)).job);
+  while (job.state === "running") job = await api.usdImportStatus(job.id, job.seen);
+  if (job.state !== "done" || !job.result) throw new Error(job.stage);
+  const { record, items } = importItems(
+    job.id,
+    job.result.import,
+    floor.id,
+    floor.elevation,
+    newItemId,
+  );
+  // its footprint's center lands where it was dropped; heights stay the file's
+  const xs = items.map((i) => i.position[0]), ys = items.map((i) => i.position[1]);
+  const dx = at[0] - (Math.min(...xs) + Math.max(...xs)) / 2;
+  const dy = at[1] - (Math.min(...ys) + Math.max(...ys)) / 2;
+  const moved = items.map((i) => ({
+    ...i,
+    position: [i.position[0] + dx, i.position[1] + dy, i.position[2]] as Vec3,
+  }));
+  edit((p) => ({
+    ...p,
+    usdImports: [...(p.usdImports ?? []), record],
+    items: [...p.items, ...moved],
+  }));
+  toast({
+    id: `drop-${file.name}`,
+    title: "Imported",
+    message: `${file.name}: ${items.length} prims`,
+    tone: "ok",
+  });
+}
+
 /** reports the world and selection to the backend (GET api/selection) when either changes or this page comes to the front */
 function useSelectionReport() {
   useEffect(() => {
     let last = "";
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const report = (always = false) => {
+    let always = false;
+    // one report in flight; a drag's many changes meanwhile go out as one, the newest
+    const report = oneAtATime(async () => {
       // a page in the background (another tab, a hidden Desktop window) isn't the one the user is selecting in
       if (document.visibilityState !== "visible") return;
       const { project, selection } = getState();
@@ -1168,20 +1477,19 @@ function useSelectionReport() {
       const sent = JSON.stringify([project.name, selection, items]);
       if (sent === last && !always) return;
       last = sent;
-      api.reportSelection(project.name, selection, items).catch(() => {});
-    };
-    // a drag changes the selected items many times a second: report once it settles
-    const unsubscribe = subscribe(() => {
-      clearTimeout(timer);
-      timer = setTimeout(report, 150);
+      always = false;
+      await api.reportSelection(project.name, selection, items);
     });
-    const front = () => report(true);
+    const unsubscribe = subscribe(report);
+    const front = () => {
+      always = true;
+      report();
+    };
     addEventListener("focus", front);
     document.addEventListener("visibilitychange", front);
-    report(true);
+    front();
     return () => {
       unsubscribe();
-      clearTimeout(timer);
       removeEventListener("focus", front);
       document.removeEventListener("visibilitychange", front);
     };
@@ -1221,36 +1529,15 @@ function useCameraReport() {
   }, []);
 }
 
-/** the world as one GLB (what the editor draws, Z up like the scene), for viewers that want one visual file */
-async function bakeVisual(): Promise<ArrayBuffer | null> {
-  if (!view.worldRoot) return null;
-  // reference photos stay out of the export, as they do out of scene.xml
-  const photos: Object3D[] = [];
-  view.worldRoot.traverse((o) => {
-    if (o.userData.referenceImage && o.visible) photos.push(o);
-  });
-  photos.forEach((o) => (o.visible = false));
-  try {
-    const result = await new GLTFExporter().parseAsync(view.worldRoot, {
-      binary: true,
-      onlyVisible: true,
-    });
-    return result as ArrayBuffer;
-  } finally {
-    photos.forEach((o) => (o.visible = true));
-  }
-}
-
 function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const project = useEditor((s) => s.project);
   const [parent, setParent] = useState("~/dimos_worlds");
+  const [format, setFormat] = useState<"dir" | "usdz">("dir");
   const [listing, setListing] = useState<api.DirListing | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<api.ExportResult | null>(null);
-  const packageName = project.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(
-    /^_+|_+$/g,
-    "",
-  );
+  const name = packageName(project.name);
+  const spawn = project.items.find((i) => i.kind === "spawn")?.name ?? "start";
   useEffect(() => {
     if (open) api.listDirs(parent).then(setListing).catch(() => setListing(null));
   }, [open, parent]);
@@ -1258,14 +1545,16 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
     setResult(null);
     onClose();
   };
-  const run = result
-    ? `dimos --simulation mujoco --transport zenoh --scene-package ${result.dir} run unitree-go2-freewalk`
+  const python = result
+    ? `from pathlib import Path\nfrom dimos.packages.sim2.protocols.scene import Environment\n\n` +
+      `${name.toUpperCase()} = Environment(Path("${result.path}"), "${name}/spawns/${spawn}")\n` +
+      `# a sim2 blueprint on it, e.g. MujocoSim.blueprint(env=${name.toUpperCase()})`
     : "";
   return (
     <Modal
       open={open}
       onClose={close}
-      title="Export for dimos"
+      title="Export as USD"
       size="lg"
       footer={result ? <Button variant="primary" onClick={close}>Done</Button> : (
         <Button
@@ -1276,13 +1565,7 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
           onClick={async () => {
             setBusy(true);
             try {
-              const exported = await api.exportWorld(project, parent);
-              const glb = await bakeVisual().catch(() => null);
-              if (glb) await api.uploadVisual(exported.dir, glb);
-              setResult({
-                ...exported,
-                files: glb ? [...exported.files, "visual.glb"] : exported.files,
-              });
+              setResult(await api.exportWorld(project, parent, format));
             } catch (error) {
               toast({ title: "Export failed", message: String(error), tone: "danger" });
             } finally {
@@ -1290,7 +1573,7 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
             }
           }}
         >
-          Export {packageName || "world"}
+          Export {format === "usdz" ? `${name}.usdz` : `${name}/`}
         </Button>
       )}
     >
@@ -1301,36 +1584,43 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
             data-testid="export-result"
           >
             <Text>
-              Wrote <b>{result.dir}</b>: {result.bodies} bodies, {result.movers} moving,{" "}
-              {result.files.length} files.
+              Wrote <b>{result.path}</b>
+              {result.format === "dir" ? ` and ${result.files.length - 1} files beside it` : ""}.
             </Text>
-            <Field label="Run a simulated Go2 in it">
-              <CodeBlock code={run} language="sh" />
-            </Field>
-            <Field label="Or from Python">
-              <CodeBlock
-                language="py"
-                code={`import sys; sys.path.insert(0, "${
-                  result.dir.replace(/\/[^/]+$/, "")
-                }")\nimport ${result.name}\n${result.name}.check()  # compiles scene.xml with MuJoCo`}
-              />
-            </Field>
-            <List divided>
-              {result.files.filter((f) => !f.startsWith("meshes/")).map((f) => (
-                <ListRow key={f} icon="file" title={f} />
-              ))}
-              <ListRow
-                icon="folder"
-                title="meshes/"
-                subtitle={`${result.files.filter((f) => f.startsWith("meshes/")).length} files`}
-              />
-            </List>
+            {result.unresolved.length > 0 && (
+              <Text tone="danger">Unresolved asset paths: {result.unresolved.join(", ")}</Text>
+            )}
+            {result.format === "dir" && (
+              <Field label="Use it in sim2 (dimos)">
+                <CodeBlock code={python} language="py" />
+              </Field>
+            )}
+            {result.format === "dir" && (
+              <List divided>
+                {result.files.slice(0, 12).map((f) => <ListRow key={f} icon="file" title={f} />)}
+                {result.files.length > 12 && (
+                  <ListRow icon="folder" title={`… ${result.files.length - 12} more`} />
+                )}
+              </List>
+            )}
           </div>
         )
         : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <Field label="Name" hint={`the folder and the Python package: ${packageName}`}>
+            <Field label="Name" hint={`the root prim and the file's name: ${name}`}>
               <TextInput value={project.name} onChange={renameProject} data-testid="export-name" />
+            </Field>
+            <Field label="As">
+              <Segmented
+                size="sm"
+                value={format}
+                items={[
+                  { value: "dir", label: "A folder of USD files" },
+                  { value: "usdz", label: "One .usdz" },
+                ]}
+                onChange={(value: string) => setFormat(value as "dir" | "usdz")}
+                data-testid="export-format"
+              />
             </Field>
             <Field label="Into the folder">
               <TextInput value={parent} onChange={setParent} mono data-testid="export-parent" />
@@ -1358,9 +1648,11 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
               </div>
             )}
             <Text small muted>
-              Writes{" "}
-              {packageName}/ with scene.xml (MuJoCo), scene.json (entities, spawns, movers, plus
-              views and this project), annotations (the nav test), Python modules and meshes/.
+              {format === "dir"
+                ? `Writes ${name}/scene.usda, the layers it references (mesh assets, hills, imported files) and their textures, with relative paths: what sim2 loads.`
+                : `Writes ${name}.usdz: the scene and everything it uses in one package, for other USD tools.`}
+              {" "}
+              Spawn points are DimosSpawnAPI prims under {name}/spawns.
             </Text>
           </div>
         )}
@@ -1370,8 +1662,17 @@ function ExportDialog({ open, onClose }: { open: boolean; onClose: () => void })
 
 /** viewer mode: how to start a run, and what's on */
 function ViewerOverlay() {
-  const showCollision = useEditor((s) => s.showCollision);
+  const showLidar = useEditor((s) => s.showLidar);
   const name = useEditor((s) => s.project.name);
+  // folded away by default so the view is clear; a small button opens it
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <div style={{ position: "absolute", left: 12, top: 12 }}>
+        <IconButton icon="more-horizontal" label="How to run and what's shown" onClick={() => setOpen(true)} data-testid="viewer-overlay-open" />
+      </div>
+    );
+  }
   return (
     <div
       style={{
@@ -1384,23 +1685,32 @@ function ViewerOverlay() {
         gap: 8,
         padding: 10,
         borderRadius: "var(--dimos-desktop--effect--radius-lg)",
-        background: "var(--dimos-desktop--overlay--panel, var(--dimos-desktop--primary--bg--raised))",
+        background:
+          "var(--dimos-desktop--overlay--panel, var(--dimos-desktop--primary--bg--raised))",
         boxShadow: "var(--dimos-desktop--effect--shadow)",
       }}
       data-testid="viewer-overlay"
     >
+      <div style={{ alignSelf: "flex-end" }}>
+        <IconButton icon="close" label="Close" size="sm" onClick={() => setOpen(false)} data-testid="viewer-overlay-close" />
+      </div>
       <Text small>
         Live view of a running simulation of this world: the robot and the moving objects follow the
         blueprint's TF.
       </Text>
+      <Text small muted>
+        Export it (a folder of USD files), then run a sim2 blueprint on it:
+      </Text>
       <CodeBlock
-        code={`dimos --simulation mujoco --transport zenoh --scene-package ~/dimos_worlds/${name} run unitree-go2-freewalk`}
-        language="sh"
+        code={`Environment(Path("~/dimos_worlds/${packageName(name)}/scene.usda").expanduser(), "${
+          packageName(name)
+        }/spawns/<spawn>")`}
+        language="py"
       />
       <Toggle
         size="sm"
-        value={showCollision}
-        onChange={setShowCollision}
+        value={showLidar}
+        onChange={setShowLidar}
         label="Show the robot's lidar"
       />
       <FancyToggle />

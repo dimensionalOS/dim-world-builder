@@ -11,6 +11,7 @@ import {
 } from "../world/defaults.ts";
 import type { Object3D } from "three";
 import { scatterClutter } from "../world/scatter.ts";
+import { DEFAULT_SPAWN_VOLUME } from "../world/spawns.ts";
 import type { Item, MeshAsset, PrimitiveParams, Vec3 } from "../world/types.ts";
 
 export interface PaletteEntry {
@@ -30,6 +31,8 @@ export interface PaletteEntry {
 export interface CameraHandle {
   get(): { eye: Vec3; target: Vec3; fov: number };
   goTo(eye: Vec3, target: Vec3, fov?: number): void;
+  /** move the eye and what it looks at up (or down) together */
+  raise(dz: number): void;
   /** glide to an item (by id or key), framing it; false if it isn't drawn */
   frame(idOrKey: string): boolean;
   /** blink items (by id or key) for a few seconds, to point them out */
@@ -38,6 +41,8 @@ export interface CameraHandle {
 
 /** called whenever the camera moves (orbit, pan, zoom, glide) */
 export const cameraListeners = new Set<() => void>();
+/** called after each frame the view draws (a mesh loading in, a move, an edit) */
+export const frameListeners = new Set<() => void>();
 
 /** the ground point the camera orbits, the drawn world and the camera, set by the viewport */
 export const view: {
@@ -46,11 +51,14 @@ export const view: {
   camera: CameraHandle | null;
   /** the height above the active floor of the top surface at (x, y): what a new object should stand on */
   surfaceAt: (x: number, y: number, exclude?: string) => number;
+  /** the world point under a screen point (client px): what it hits, else the ground; null off the view */
+  pointAt: (clientX: number, clientY: number) => Vec3 | null;
 } = {
   center: [0, 0, 0],
   worldRoot: null,
   camera: null,
   surfaceAt: () => 0,
+  pointAt: () => null,
 };
 
 /** to the half meter across, keeping the height (the surface an object lands on) to the centimeter */
@@ -182,6 +190,18 @@ export const BUILT_IN: PaletteEntry[] = [
       }),
   },
   {
+    key: "build:spawn",
+    title: "Spawn point",
+    group: "Builders",
+    icon: "pin",
+    make: (floor, at) =>
+      makeItem("spawn", { volume: DEFAULT_SPAWN_VOLUME }, {
+        name: "spawn",
+        floor,
+        position: onFloor(at),
+      }),
+  },
+  {
     key: "build:wall",
     title: "Wall",
     group: "Builders",
@@ -203,7 +223,7 @@ export function assetEntries(assets: MeshAsset[]): PaletteEntry[] {
     key: `asset:${asset.id}`,
     title: asset.name,
     group: asset.category === "imported" ? "Imported" : titleCase(asset.category || "Library"),
-    thumb: `${asset.base}/thumb.png`,
+    thumb: asset.noThumb ? undefined : `${asset.base}/thumb.png`,
     make: (floor, at) =>
       makeItem("mesh", {
         source: asset.category === "imported" ? "import" : "library",

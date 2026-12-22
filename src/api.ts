@@ -2,6 +2,7 @@
 import type { Item, MeshAsset, Project, Vec3 } from "./world/types.ts";
 import { packageName } from "./world/keys.ts";
 import type { Clip } from "./world/clips.ts";
+import type { ImportMeta } from "./world/usd_read.ts";
 
 export async function json<T = unknown>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
@@ -61,40 +62,66 @@ export async function saveProject(project: Project): Promise<SaveResult> {
 }
 export class SaveConflict extends Error {}
 
-/** write the project to a .json anywhere (a folder: <name>.json in it); later saves go there too */
+/** write the world anywhere as a .usda (its files beside it) or a .usdz (a folder: <name>.usda in it); later saves go there too */
 export const saveAs = (project: Project, path: string) =>
   send<{ saved: string }>("POST", "api/internal/save-as", { project, path });
 /** saved worlds that also save to a file elsewhere: { name: path } */
 export const linkedFiles = () => json<Record<string, string>>("api/internal/linked");
 
 export interface ExportResult {
-  dir: string;
+  /** the scene file written: <folder>/scene.usda, or the .usdz */
+  path: string;
   name: string;
+  format: "dir" | "usdz";
+  /** what was written (a folder: paths inside it) */
   files: string[];
-  bodies: number;
-  movers: number;
+  /** asset paths the scene names that don't resolve (should be none) */
+  unresolved: string[];
 }
-export const exportWorld = (project: Project, parentDir: string) =>
-  send<ExportResult>("POST", "api/export", { project, parentDir });
+export const exportWorld = (project: Project, parentDir: string, format: "dir" | "usdz") =>
+  send<ExportResult>("POST", "api/export", { project, parentDir, format });
 
-export const uploadVisual = (dir: string, glb: ArrayBuffer) =>
-  json<{ written: string }>(`api/internal/visual?dir=${encodeURIComponent(dir)}`, {
-    method: "POST",
-    body: glb,
-  });
+/** what importing a USD file made: a copy in the app's data and its prims (backend: cooker/usd_world.py prepare_import) */
+export interface UsdImportJob {
+  id: string;
+  /** what this status shows, to pass back as `after` */
+  seen?: string;
+  state: "running" | "done" | "failed";
+  stage: string;
+  result?: { import: ImportMeta & { id: string } };
+}
+/** import a USD file by its path on this machine (its references come along) */
+export const startUsdImportPath = (path: string) =>
+  send<{ job: string }>("POST", "api/internal/import-usd", { path });
+/** import an uploaded USD file (self-contained: a .usdz, or a .usda/.usdc that references nothing) */
+export function startUsdImportUpload(file: File) {
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "usdz";
+  const name = file.name.replace(/\.[^.]+$/, "");
+  return json<{ job: string }>(
+    `api/internal/import-usd?ext=${encodeURIComponent(ext)}&name=${encodeURIComponent(name)}`,
+    { method: "POST", body: file },
+  );
+}
+/** a USD import's state; with `after` (a status's `seen`), the server answers when it next changes */
+export const usdImportStatus = (job: string, after?: string) =>
+  json<UsdImportJob>(
+    `api/internal/import-usd/${encodeURIComponent(job)}${
+      after ? `?after=${encodeURIComponent(after)}` : ""
+    }`,
+  );
 
 export interface DirListing {
   path: string;
   parent: string;
   home: string;
   dirs: string[];
-  /** .json files */
+  /** USD files (and old .json worlds) */
   files: string[];
-  /** the dirs that are exported worlds (they have a scene.json) */
+  /** the dirs that are USD worlds (they have a scene.usda) */
   worlds: string[];
   error?: string;
 }
-/** a saved world by name, a file or export folder by path, or a project / scene.json as JSON; show: false = no Desktop */
+/** a saved world by name, a file or export folder by path, or a project as JSON; show: false = no Desktop */
 export const openWorld = (
   body: { name?: string; path?: string; project?: unknown; show?: boolean },
 ) => send<{ opened: string; items: number; savesTo?: string }>("POST", "api/open", body);
@@ -104,6 +131,8 @@ export const listDirs = (path: string) =>
 
 export interface CookJob {
   id: string;
+  /** what this status shows, to pass back as `after` */
+  seen?: string;
   name: string;
   state: "running" | "done" | "failed";
   stage: string;
@@ -116,7 +145,9 @@ export function startImport(file: File, name: string, height: number | null) {
   const query = new URLSearchParams({ name, ext, ...(height ? { height: String(height) } : {}) });
   return json<{ job: string }>(`api/internal/import?${query}`, { method: "POST", body: file });
 }
-export const importStatus = (job: string) => json<CookJob>(`api/internal/import/${job}`);
+/** a cook's state; with `after` (a status's `seen`), the server answers when it next changes */
+export const importStatus = (job: string, after?: string) =>
+  json<CookJob>(`api/internal/import/${job}${after ? `?after=${encodeURIComponent(after)}` : ""}`);
 
 /** one item clipping into another (backend: cooker/check_clips.py, MuJoCo contacts), classified (world/clips.ts) */
 export type { Clip } from "./world/clips.ts";

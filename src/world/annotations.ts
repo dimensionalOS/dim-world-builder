@@ -1,5 +1,5 @@
 // Annotations: labeled points, paths and areas. The old nav test field becomes annotations on load, and the export
-// writes them in world coordinates as scene.json's `annotations`.
+// keeps them in the scene's layer data (customLayerData) with the rest of the project.
 
 import type { Annotation, Project } from "./types.ts";
 
@@ -41,7 +41,7 @@ export function withAnnotations(project: Project): Project {
   return { ...rest, annotations };
 }
 
-/** the annotations as scene.json writes them: world coordinates, a readable unique id each */
+/** the annotations in world coordinates, a readable unique id each (for tools reading a world) */
 export function exportAnnotations(project: Project): Record<string, unknown>[] {
   const lift = (floor: string) => project.floors.find((f) => f.id === floor)?.elevation ?? 0;
   const used = new Set<string>();

@@ -1,6 +1,6 @@
 # the app's contract with Desktop: https://github.com/dimensionalOS/dimos-desktop-releases/blob/main/docs/create-apps/index.md
 title: World Builder
-version: "0.5.0"
+version: "0.6.0"
 spec-version: v1.9
 theme: 2 # reads only the --dimos-desktop--… theme variables, so Desktop serves /theme.css without the old short-name aliases
 uses:
@@ -13,11 +13,9 @@ uses:
             DIMOS_APP.dataDir: its own folder, for the worlds it keeps
             DIMOS_APP.desktopUrl: Desktop's loopback origin, which its own API is reached through
         endpoints:
-            # export/open with show: switch World Builder's open pages to the world, and open it in the user's window
-            - POST /ui/apps/{pkg}/frontend/{topic}
-            - POST /ui/apps/{pkg}/open
-            # dimos-react's zenoh client: where the zenoh-gateway and this app's namespace are
-            - GET /management/gateways/zenoh
+            - POST /ui/apps/{pkg}/frontend/{topic}: tells World Builder's open pages a world changed, opened or should reload
+            - POST /ui/apps/{pkg}/open: opens a world in the user's World Builder window (POST api/open with show)
+            - GET /management/gateways/zenoh: dimos-react's zenoh client finds the zenoh-gateway and this app's namespace
     # viewer mode: the running simulation's TF (robot + moving objects) and lidar, through Desktop's zenoh-gateway
     "@zenoh-gateway": ">=0.5 <0.6"
 # spec v1.2: the page only reads; it never publishes (no command topics)
@@ -31,6 +29,11 @@ zenoh:
               - "dimos/**/sensor_msgs.PointCloud2"
               - "dimos/**/geometry_msgs.PoseStamped"
               - "dimos/**/sensor_msgs.JointState"
+          permission: allow
+        # the Rust render's frames, each page's own view as video (its server publishes them)
+        - id: rust-render
+          messages: [declare_subscriber, put]
+          key_exprs: ["dimos/world_builder/render/*/sensor_msgs.Image"]
           permission: allow
         # dimos-react's app provider listens for this app's own backend events (Desktop's <namespace>/apps/<app>/frontend)
         - id: own-events
@@ -58,9 +61,13 @@ provides:
         /api/export:
             post:
                 description: >-
-                    Write a world as a dimos sim2 scene folder <parentDir>/<name>/ (scene.xml, scene.json, a Python package)
-                    and also save the project. Returns { dir, name, files, bodies, movers } and the clip report: warnings (one PROBLEM line each), clips (the problems: [{ severity, a, b ({ id, key, name, kind, structure }), depth_m, at [x,y,z], message }]), problems and expected (counts)
-                x-when: you want a world as a dimos sim2 scene to run in simulation
+                    Write a world as USD, the scene sim2 loads: format "dir" (default) writes <parentDir>/<name>/scene.usda
+                    plus every layer, mesh and texture it uses (relative paths); format "usdz" writes one package
+                    <parentDir>/<name>.usdz. Spawn points are DimosSpawnAPI prims under <name>/spawns (sim2:
+                    Environment(path, "<name>/spawns/<spawn>")). Returns { path, name, format, files, unresolved } and the
+                    clip report: warnings (one PROBLEM line each), clips (the problems: [{ severity, a, b ({ id, key, name,
+                    kind, structure }), depth_m, at [x,y,z], message }]), problems and expected (counts)
+                x-when: you want a world as a USD scene to run in the sim (sim2) or open in another USD tool
                 requestBody:
                     content:
                         application/json:
@@ -75,7 +82,112 @@ provides:
                                         description: the name of a saved world to export instead of a project
                                     parentDir:
                                         type: string
-                                        description: the folder to write <name>/ into (default ~/dimos_worlds)
+                                        description: the folder to write into (default ~/dimos_worlds)
+                                    format:
+                                        type: string
+                                        description: '"dir" (a folder of USD files, default) or "usdz" (one package)'
+        /api/import-usd:
+            post:
+                description: >-
+                    Bring a USD file (.usda, .usdc, .usdz, .usd) into a saved world: the file and everything it references
+                    are copied into World Builder's data, and each top prim under its default prim (looking inside
+                    Scopes) becomes an item of kind "usd" that can be moved or removed; its materials and physics stay the
+                    file's. Waits for the import (a big scene takes tens of seconds). Returns { import, added: [item id],
+                    items } and the clip report
+                x-when: you want to add someone's USD scene or model (a room, furniture) to a world
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    name:
+                                        type: string
+                                        description: the saved world to add it to
+                                    path:
+                                        type: string
+                                        description: the USD file on this machine (~ allowed)
+        /api/gaps:
+            post:
+                description: >-
+                    Structure that almost meets: pairs of walls, floors, rooms, columns or stairs whose collision shapes
+                    come within maxGap of each other without touching (an unjoined corner, a sliver between a wall and the
+                    floor). maxGap defaults to the narrowest spawn point's volume width, the opening no robot here fits
+                    through. Returns { maxGap_m, gaps: [{ a, b ({ key, name, kind }), gap_m, at [x,y,z] }], warnings }
+                x-when: you want to make sure a world's walls are joined, with no slits between pieces of structure
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    name:
+                                        type: string
+                                        description: a saved world's name
+                                    project:
+                                        type: object
+                                        description: a world as JSON, instead of a name
+                                    maxGap:
+                                        type: number
+                                        description: the widest gap to report, meters (default the narrowest spawn volume)
+        /api/convert:
+            post:
+                description: >-
+                    Cook a mesh file on this machine (.glb, .gltf or .obj) into an asset: turned Z up and onto the floor,
+                    split by color, convex collision hulls (CoACD), and medium and low detail levels. Waits for it (a big
+                    model takes a minute). Returns { asset } (its id, size, hulls, levels) to place with POST
+                    /api/project/items (kind mesh, params { source: import, asset })
+                x-when: you want to bring a 3D model file into World Builder as an asset
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    path:
+                                        type: string
+                                        description: the mesh file (~ allowed)
+                                    name:
+                                        type: string
+                                        description: the asset's name (default the file's)
+                                    height:
+                                        type: number
+                                        description: scale it to this height in meters (default as authored)
+        /api/bake:
+            post:
+                description: >-
+                    Make an imported asset's detail levels again (visual_medium.glb with a quarter of the triangles,
+                    visual_low.glb with a sixteenth, textures shrunk alike), each with its error in meters. Returns
+                    { levels }
+                x-when: an asset's visual.glb changed and its lower detail levels need remaking
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    asset:
+                                        type: string
+                                        description: the imported asset's id (GET /api/library lists them)
+        /api/save-as:
+            post:
+                description: >-
+                    Save a saved world to a USD file anywhere: a .usda (its layers, meshes and textures written beside it)
+                    or a .usdz; a folder gets <name>.usda in it. Later saves of the world (from the page or the API) keep
+                    writing there. Refuses to write over a USD file World Builder didn't write. Returns { saved: path }
+                x-when: you want a world saved as a USD file at a place of your choosing, kept up to date
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    name:
+                                        type: string
+                                        description: the saved world's name
+                                    path:
+                                        type: string
+                                        description: a .usda or .usdz path, or a folder (~ allowed)
         /api/library:
             get:
                 description: >-
@@ -93,9 +205,11 @@ provides:
                 description: >-
                     Open a world in World Builder for the user: Desktop opens (or switches to) World Builder showing it, and
                     any World Builder page already open switches to it. Give the name of a saved world, a path on this
-                    machine (a project .json, an export's scene.json, or an export's folder), or a project as JSON. A
-                    project file opened by path keeps saving back to that file. Returns { opened, items, savesTo?, shown,
-                    note? }; shown is false when no Desktop window is open (note says why)
+                    machine (a USD file: .usda, .usdc, .usdz or .usd; a folder holding scene.usda; or an older World
+                    Builder .json, converted), or a project as JSON. A USD world World Builder wrote keeps saving back to
+                    its file; any other USD file opens as a copy whose top prims are items (kind "usd") and whose
+                    DimosSpawnAPI prims are spawn points. Returns { opened, items, savesTo?, shown, note? }; shown is false
+                    when no Desktop window is open (note says why)
                 x-when: you want to show the user a world, or open a world file for them to edit
                 requestBody:
                     content:
@@ -108,10 +222,10 @@ provides:
                                         description: a saved world's name (GET /api/projects lists them)
                                     path:
                                         type: string
-                                        description: a file or export folder on this machine (~ allowed)
+                                        description: a USD file or a folder holding scene.usda on this machine (~ allowed)
                                     project:
                                         type: object
-                                        description: a dim-world-builder.project.v1 project, or an export's scene.json
+                                        description: a dim-world-builder.project.v1 project
                                     show:
                                         type: boolean
                                         description: open World Builder in front of the user (default true); false only switches pages already open
@@ -355,6 +469,65 @@ provides:
                                     seed:
                                         type: number
                                         description: for playground (optional)
+        /api/splines/build:
+            post:
+                description: >-
+                    Build a spline network (roads with their lanes, paint, gutter or lip curbs, parking and bike lanes;
+                    sidewalks as their own network, joined to a road's curb back; junctions and plazas made from their
+                    arms) into one welded mesh per detail level. Body { splines (the network spec: paths with control
+                    points, kind, profile and width profiles; nodes; joins; attach), levels?, log? }. Returns { levels:
+                    { <level>: { meshes: [{ look, positions, uvs, ids, triangles, overlay }], triangles, vertices,
+                    open_edges } }, materials, log } (cooker/README_spline_builder.md)
+                x-when: you need the meshes of a world's roads and sidewalks, or to check that they join without seams
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    splines:
+                                        type: object
+                                        description: the network spec (a project's splines)
+                                    levels:
+                                        type: array
+                                        description: low | medium | high (default all)
+                                    log:
+                                        type: boolean
+                                        description: include the build's step log (default true)
+        /api/splines/check:
+            post:
+                description: >-
+                    A spline network's cracks and T-junctions per detail level: { <level>: { open_edges, triangles } };
+                    0 open edges is right
+                x-when: you changed a world's roads or sidewalks and want to know they still join without seams
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    splines:
+                                        type: object
+                                        description: the network spec
+        /api/splines/usd:
+            post:
+                description: >-
+                    Write a spline network alone as USD (a lod variant set, one mesh per look, materials bound) to path.
+                    Returns { out, levels: { <level>: triangles } }. A world's own network is written into its USD by
+                    every save and export
+                x-when: you need a network's roads and sidewalks as a USD file of their own
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    splines:
+                                        type: object
+                                        description: the network spec
+                                    path:
+                                        type: string
+                                        description: the .usda to write (absolute)
         /api/check:
             post:
                 description: >-
@@ -405,8 +578,8 @@ provides:
         /api/views:
             get:
                 description: >-
-                    A saved world's remembered camera views as { views: [{ key, name, eye, target, fov }] }; each is a MuJoCo
-                    camera named by its key in the export
+                    A saved world's remembered camera views as { views: [{ key, name, eye, target, fov }] }; each is a USD
+                    Camera prim named by its key in the export (<name>/Views/<key>)
                 x-when: you need the camera views remembered for a saved world
                 x-dimos-role: context
                 parameters:
@@ -451,7 +624,7 @@ provides:
                                         description: the view's key
         /api/views/image:
             get:
-                summary: A PNG of the world (as exported, rendered by MuJoCo) seen from a remembered view
+                summary: A PNG of the world (its USD scene, rendered by MuJoCo) seen from a remembered view
                 x-when: you want to see what a world looks like from a remembered view
                 x-dimos-role: view
                 parameters:

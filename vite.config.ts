@@ -39,7 +39,11 @@ export default defineConfig({
   build: {
     target: "es2022",
     // theme-test.html: every themed view on fixed sample data with the backend stubbed, for theme screenshots (src/theme_test)
-    rollupOptions: { input: themeTest ? { index: "index.html", "theme-test": "theme-test.html" } : { index: "index.html" } },
+    rollupOptions: {
+      input: themeTest
+        ? { index: "index.html", "theme-test": "theme-test.html" }
+        : { index: "index.html" },
+    },
   },
   test: {
     // UI tests (.test.tsx) opt into happy-dom per file via @vitest-environment; the rest stay on node.

@@ -8,13 +8,15 @@ export function usePhone() {
 
 /** phone sizes: every control at least 40px tall (dimos-react's control heights), no sideways page scroll */
 export const layoutCss = `
-.dwb-phone { --dr-control-h: 40px; --dr-control-h-sm: 40px; overflow: hidden; touch-action: manipulation; }
+.dwb-phone { --dr-control-h: 40px; --dr-control-h-sm: 40px; overflow: hidden; touch-action: pan-x pan-y; }
 .dwb-phone .dr-tabs__item, .dwb-phone .dr-segmented__item { min-height: 40px; }
 .dwb-phone .dr-toggle { min-height: 40px; }
 .dwb-edge { position: absolute; top: 0; bottom: 0; width: 10px; cursor: col-resize; touch-action: none; z-index: 5; }
 .dwb-edge::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: transparent; transition: background .15s; }
 .dwb-edge:hover::after, .dwb-edge:focus-visible::after, .dwb-edge[data-dragging]::after { background: var(--dimos-desktop--line--focus, var(--dimos-desktop--compat--accent, #6af)); }
 .dwb-edge:focus-visible { outline: none; }
+/* the scene buttons stay readable over a bright view (the Rust render's sky): the toolbar's solid panel behind them */
+:root .dr-scene-controls .dr-scene-btn.dr-btn { background: var(--dimos-desktop--primary--bg--panel); }
 `;
 
 function readWidth(key: string): number | null {
@@ -64,7 +66,8 @@ export function SidePanel(
         position: "relative",
         flex: "none",
         width,
-        [side === "left" ? "borderRight" : "borderLeft"]: "1px solid var(--dimos-desktop--line--normal)",
+        [side === "left" ? "borderRight" : "borderLeft"]:
+          "1px solid var(--dimos-desktop--line--normal)",
       }}
     >
       {children}

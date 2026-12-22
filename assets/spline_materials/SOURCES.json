@@ -1,0 +1,53 @@
+{
+ "how": "The spline kinds' materials, made reproducibly from CC0 scans (ambientCG) into assets/spline_materials:\n\n    uv run --project cooker python -m spline_builder.materials [OUT_DIR] [--photo asphalt=98,95,90 --photo sidewalk=...]\n\nEach set is downloaded once (its ambientCG zip, into ~/.cache/spline_builder/src), then:\n  - every map high-passed at a quarter of its own repeat, so no blotch survives to repeat across a street;\n  - its colour's mean set to the photographed colour (--photo NAME=r,g,b, sRGB 0-255: the ground as photographed;\n    default the scan's own), which also removes a scan's colour cast;\n  - asphalt re-tiled stochastically (Heitz & Neyret 2018, baked: a 1 m lattice, each vertex a random place in the\n    scan, variance-preserving blends) to a 16 m repeat: its 2.5 m period is gone;\n  - sidewalk re-laid by whole 1.5 m slabs from random places to a 15 m repeat (the joints run on across it);\n  - the high sidewalk (from the 2K scan): smooth poured slabs (mottling over ~12 cm removed, the rest at 45%), a\n    tone per slab (+-2%), tooled joints 8 mm wide (darker, a V in the normal), a smooth trowelled margin 5 cm along\n    each joint, a broom finish across the walk (fine grooves in the normal and roughness), 12 m a repeat;\n  - the curb (1.1 m) and the high curb (3 m sections, a tooled joint each), the gutter pan a shade darker;\n  - the paint line (white, lightly worn) and the detectable warning panel (ADA 705: 30 mm truncated domes 50 mm apart,\n    Federal yellow FED-STD-595 33538).\nWrites OUT_DIR/*.jpg|png and OUT_DIR/materials.json: {level: {look: {color, normal?, roughness?, tile_m, tint,\nalpha?}}} (files relative to it), each set's source, licence and recipe in OUT_DIR/SOURCES.json.\nLevels: low flat colours; medium a colour texture alone; high the full PBR set.\n",
+ "sets": {
+  "asphalt": {
+   "source": "https://ambientcg.com/a/Asphalt025C",
+   "licence": "CC0 1.0 (ambientCG)",
+   "resolution": "1K",
+   "repeat_m": 16.0,
+   "photo_rgb": [
+    98.6,
+    95.6,
+    90.5
+   ]
+  },
+  "sidewalk": {
+   "source": "https://ambientcg.com/a/Concrete042A",
+   "licence": "CC0 1.0 (ambientCG)",
+   "resolution": "1K",
+   "repeat_m": 15.0,
+   "photo_rgb": [
+    125.2,
+    130.7,
+    134.9
+   ]
+  },
+  "curb": {
+   "source": "https://ambientcg.com/a/Concrete034",
+   "licence": "CC0 1.0 (ambientCG)",
+   "resolution": "1K",
+   "repeat_m": 1.1,
+   "photo_rgb": [
+    140.0,
+    150.6,
+    158.7
+   ]
+  },
+  "sidewalk_hi": {
+   "source": "https://ambientcg.com/a/Concrete042A",
+   "licence": "CC0 1.0 (ambientCG)",
+   "resolution": "2K",
+   "repeat_m": 12.0,
+   "photo_rgb": [
+    125.2,
+    130.7,
+    134.9
+   ]
+  },
+  "paint_and_warning": {
+   "source": "made here (spline_builder/materials.py)",
+   "licence": "CC0 1.0"
+  }
+ }
+}

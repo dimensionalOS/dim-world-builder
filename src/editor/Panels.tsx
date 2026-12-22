@@ -46,7 +46,9 @@ import type {
   Quat,
   Rgb,
   RoomParams,
+  SpawnVolume,
   StairsParams,
+  UsdImport,
   Vec3,
 } from "../world/types.ts";
 import { assetEntries, BUILT_IN, type PaletteEntry, view } from "./palette.ts";
@@ -55,6 +57,7 @@ import {
   addItem,
   addItems,
   duplicateItem,
+  edit,
   getState,
   removeFloor,
   removeItem,
@@ -172,10 +175,58 @@ export function LibraryPanel({ assets, onImport }: { assets: MeshAsset[]; onImpo
   const entries = useMemo(() => assetEntries(assets), [assets]);
   return (
     <div style={section} data-testid="add-panel">
+      <ImportHeights />
       <Palette entries={entries} search>
-        <Button icon="upload" onClick={onImport} data-testid="import-open">Import a GLB…</Button>
+        <Button icon="upload" onClick={onImport} data-testid="import-open">
+          Import a model (GLB, OBJ, USD)…
+        </Button>
       </Palette>
     </div>
+  );
+}
+
+/** a height slider per imported USD scene: moves all its prims up or down together (its z as imported is 0) */
+function importedZ(item: Item): number {
+  return item.kind === "usd" ? item.params.origin.position[2] : 0;
+}
+
+// one empty list, so a world without imports selects the same value every render (a new [] re-renders forever)
+const NO_IMPORTS: UsdImport[] = [];
+
+function ImportHeights() {
+  const imports = useEditor((s) => s.project.usdImports ?? NO_IMPORTS);
+  const items = useEditor((s) => s.project.items);
+  if (!imports.length) return null;
+  return (
+    <>
+      {imports.map((imported) => {
+        const first = items.find((i) => i.kind === "usd" && i.params.import === imported.id);
+        if (!first) return null;
+        const lift = first.position[2] - importedZ(first);
+        return (
+          <Field key={imported.id} label={`${imported.name}: height (m)`}>
+            <Slider
+              value={lift}
+              min={-30}
+              max={30}
+              step={0.05}
+              aria-label={`${imported.name} height`}
+              data-testid={`import-height-${imported.id}`}
+              format={(v: number) => `${Number(v.toFixed(2))} m`}
+              onChange={(v: number) =>
+                edit((project) => ({
+                  ...project,
+                  items: project.items.map((i) =>
+                    i.kind === "usd" && i.params.import === imported.id
+                      ? { ...i, position: [i.position[0], i.position[1], importedZ(i) + v] }
+                      : i
+                  ),
+                }), `import-height-${imported.id}`)}
+            />
+          </Field>
+        );
+      })}
+    </>
   );
 }
 
@@ -1233,6 +1284,67 @@ function LightEditor({ item }: { item: Extract<Item, { kind: "light" }> }) {
   );
 }
 
+function SpawnEditor({ item }: { item: Extract<Item, { kind: "spawn" }> }) {
+  const { size, offset } = item.params.volume;
+  const set = (change: Partial<SpawnVolume>) =>
+    updateItem(
+      item.id,
+      (i) => ({ ...i, params: { volume: { size, offset, ...change } } } as Item),
+      `spawn-${item.id}`,
+    );
+  return (
+    <>
+      <Vec
+        label="Volume it accepts (size)"
+        value={size}
+        step={0.1}
+        unit="m"
+        onChange={(next) => set({ size: next.map((v) => Math.max(0.01, v)) as Vec3 })}
+      />
+      <Vec
+        label="Volume's center, from the spot"
+        value={offset}
+        step={0.1}
+        unit="m"
+        onChange={(next) => set({ offset: next })}
+      />
+      <Button
+        size="sm"
+        onClick={() => set({ offset: [0, 0, size[2] / 2] })}
+        data-testid="spawn-stand"
+      >
+        Stand the volume on the spot
+      </Button>
+      <Text small muted>
+        sim2 mounts a robot's root here (the name is the spawn point's frame, e.g.{" "}
+        <code>{item.name}</code>) and refuses a robot that doesn't fit the volume. The arrow is the
+        robot's forward (+x).
+      </Text>
+    </>
+  );
+}
+
+function UsdEditor({ item }: { item: Extract<Item, { kind: "usd" }> }) {
+  const imported = useEditor((s) => s.project.usdImports?.find((i) => i.id === item.params.import));
+  return (
+    <>
+      <Vec
+        label="Scale"
+        value={item.scale}
+        step={0.05}
+        unit="×"
+        onChange={(scale) =>
+          updateItem(item.id, (i) => ({ ...i, scale } as Item), `transform-${item.id}`)}
+      />
+      <Text small muted>
+        From {imported?.file.split("/").slice(-1)[0] ?? "an imported USD file"}:{" "}
+        <code>{item.params.prim}</code>. Saved and exported as that prim, moved: its materials,
+        physics and children come from the file.
+      </Text>
+    </>
+  );
+}
+
 function MoverEditor({ item }: { item: Item }) {
   const drawing = useEditor((s) => s.drawingPath === item.id);
   const mover = item.mover;
@@ -1456,7 +1568,9 @@ export function Inspector({ assets }: { assets: MeshAsset[] }) {
       {item.kind === "apriltag" && <AprilTagEditor item={item} />}
       {item.kind === "light" && <LightEditor item={item} />}
       {item.kind === "image" && <ImageEditor item={item} />}
-      {!["hole", "apriltag", "light", "image"].includes(item.kind) && (
+      {item.kind === "spawn" && <SpawnEditor item={item} />}
+      {item.kind === "usd" && <UsdEditor item={item} />}
+      {!["hole", "apriltag", "light", "image", "spawn"].includes(item.kind) && (
         <>
           <p style={heading}>Motion</p>
           <MoverEditor item={item} />
@@ -1486,7 +1600,7 @@ const NO_LABELS: Annotation[] = [];
 const KIND_ICON = { point: "pin", path: "line", area: "grid" } as const;
 
 /**
- * Labeled points, paths and areas on the floor being edited (exported as scene.json annotations): add one, click it
+ * Labeled points, paths and areas on the floor being edited (kept in the exported scene's layer data): add one, click it
  * out on the floor, then name and tag it. A nav test is a preset: a path tagged nav:mapping, goals tagged nav:goal.
  */
 export function LabelsPanel() {
@@ -1505,8 +1619,8 @@ export function LabelsPanel() {
   return (
     <div style={section} data-testid="labels-panel">
       <Text small muted>
-        Labeled points, paths and areas for tests and tools to read (scene.json annotations). Add
-        one, then click on the floor; Esc or Done when finished.
+        Labeled points, paths and areas for tests and tools to read (kept in the exported scene).
+        Add one, then click on the floor; Esc or Done when finished.
       </Text>
       <ButtonGroup>
         {(["point", "path", "area"] as const).map((kind) => (
@@ -1664,7 +1778,7 @@ function LabelEditor({ label }: { label: Annotation }) {
 // ── Views ──
 
 /**
- * Remembered camera views: save where the camera is, glide back to one with a click. Each exports as a MuJoCo camera
+ * Remembered camera views: save where the camera is, glide back to one with a click. Each exports as a USD Camera prim
  * named by its id, so a test or an agent can look from exactly there (render_view() in the exported package).
  */
 /** one shared empty list: a selector returning a fresh [] each call makes React re-render forever */
@@ -1683,7 +1797,7 @@ export function ViewsPanel() {
   return (
     <div style={section} data-testid="views-panel">
       <Text small muted>
-        Remembered camera views. Each exports as a MuJoCo camera named by its id, for agents and
+        Remembered camera views. Each exports as a USD Camera prim named by its id, for agents and
         tests to look from (render_view in the exported package, or GET api/views/image).
       </Text>
       <Button

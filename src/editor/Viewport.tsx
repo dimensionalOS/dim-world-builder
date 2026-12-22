@@ -1,7 +1,7 @@
 // The 3D view: the world (as the exporter will write it), the transform gizmo, mover paths, and in viewer mode the
 // live robot and movers from a running blueprint.
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
@@ -15,7 +15,7 @@ import {
   useTf,
   useViewer,
 } from "../three_view.ts";
-import { useSubscription } from "../ui.ts";
+import { IconButton, toast, useSubscription } from "../ui.ts";
 import { buildWorld, type World } from "../world/geometry.ts";
 import { moverPose } from "../world/movers.ts";
 import { NAV_GOAL } from "../world/annotations.ts";
@@ -27,6 +27,9 @@ import {
   floorLevels,
   ghost,
   livelyMaterials,
+  loadsDone,
+  pendingLoads,
+  pickHit,
   slabAO,
 } from "./three_world.ts";
 import { bakeFloorAO, clearFloorAO, type FloorAO, floorAO } from "./floor_ao.ts";
@@ -34,6 +37,7 @@ import { fadeGrid, gridFocus, SKY, skyDome, SUN_DIRECTION, windTime } from "./na
 import {
   addItem,
   addLabelPoint,
+  easeRendering,
   edit,
   fancyOn,
   getState,
@@ -42,17 +46,19 @@ import {
   select,
   setDrawingPath,
   setNavTool,
+  setShowCollision,
   updateItem,
   updateItems,
   useEditor,
 } from "./store.ts";
-import { makeItem } from "../world/defaults.ts";
+import { makeItem, randomHex } from "../world/defaults.ts";
 
 /** keep the tag tool on after a placement (one tag per click) */
 const setNavToolTag = () => setNavTool("tag");
 import { themeColor } from "./theme_color.ts";
-import { cameraListeners, view } from "./palette.ts";
+import { cameraListeners, frameListeners, view } from "./palette.ts";
 import { PoseGizmo } from "./pose_gizmo.ts";
+import { RustRender } from "./RustRender.tsx";
 import { savedCamera } from "./saved_camera.ts";
 
 const SNAP = { translate: 0.1, rotate: Math.PI / 12, scale: 0.05 };
@@ -60,15 +66,28 @@ const SNAP = { translate: 0.1, rotate: Math.PI / 12, scale: 0.05 };
 export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
   const mode = useEditor((s) => s.mode);
   return (
+    <>
+    <CameraHeight />
     <Scene3D
       fixedFrame="world"
-      style={{ position: "absolute", inset: 0 }}
-      cameraPosition={[-9, -12, 10]}
-      cameraTarget={[2, 0, 0]}
+      // every touch on the view is the 3D camera's, never the page's own pinch zoom
+      style={{ position: "absolute", inset: 0, touchAction: "none" }}
       gridSize={120}
       grid={mode !== "view"}
       viewCube="top-right"
+      // the camera may look up from below the horizon (under a dock, a stair, a ramp)
+      freeOrbit
       onViewer={(viewer) => {
+        // the view until a world is framed (not Scene3D's camera props: they land after, undoing the framing)
+        viewer.controls.target.set(2, 0, 0);
+        viewer.camera.position.set(-9, -12, 10);
+        viewer.controls.update();
+        watchFrameDrops(viewer);
+        viewer.onFrame(() => frameListeners.forEach((listener) => listener()));
+        view.pointAt = (x, y) => {
+          const hit = viewer.pick(x, y);
+          return hit ? [hit.point.x, hit.point.y, hit.point.z] : null;
+        };
         const track = () => {
           const t = viewer.controls.target;
           view.center = [t.x, t.y, 0];
@@ -91,6 +110,7 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
         // touch, the same way: one finger pans, two pinch to zoom and twist/drag to orbit
         controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
         controls.screenSpacePanning = false;
+        followSurface(viewer);
         exposeForAutomation(viewer);
         // a resize (dragging a side panel's edge) clears the canvas and the view only redraws next frame: draw now,
         // before the page paints, so it doesn't flash (this observer runs after the viewer's own, which resized it)
@@ -112,8 +132,70 @@ export function Viewport({ assets }: { assets: Record<string, MeshAsset> }) {
       {mode === "edit" && <FloorMarkers />}
       <NavOverlay />
       {mode === "view" && <LiveRobot />}
-      <SceneControls />
+      <SceneControls>
+        <CollisionButton />
+      </SceneControls>
+      <RustRender />
     </Scene3D>
+    </>
+  );
+}
+
+/** a slider on the view's left edge that raises and lowers the camera (its eye and what it looks at together) */
+function CameraHeight() {
+  const [, rerender] = useState(0);
+  // its range: the world's bottom to as far again above its top, measured each drawn frame (<1 ms), held while dragged
+  const bounds = useRef(new THREE.Box3());
+  const dragging = useRef(false);
+  useEffect(() => {
+    const onCamera = () => rerender((n) => n + 1);
+    const onFrame = () => {
+      if (!view.worldRoot || dragging.current) return;
+      const before = bounds.current.clone();
+      bounds.current.setFromObject(view.worldRoot);
+      if (!before.equals(bounds.current)) rerender((n) => n + 1);
+    };
+    cameraListeners.add(onCamera);
+    frameListeners.add(onFrame);
+    onFrame();
+    return () => {
+      cameraListeners.delete(onCamera);
+      frameListeners.delete(onFrame);
+    };
+  }, []);
+  const camera = view.camera?.get();
+  if (!camera || bounds.current.isEmpty()) return null;
+  const { min, max } = bounds.current;
+  const height = max.z - min.z;
+  const low = Math.min(min.z, camera.eye[2]);
+  const high = Math.max(max.z + height, camera.eye[2]);
+  return (
+    <input
+      type="range"
+      aria-label="Camera height"
+      data-testid="camera-height"
+      min={low}
+      max={high}
+      step={(high - low) / 1000}
+      value={camera.eye[2]}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        dragging.current = true;
+        addEventListener("pointerup", () => (dragging.current = false), { once: true });
+      }}
+      onChange={(e) => view.camera?.raise(Number(e.currentTarget.value) - camera.eye[2])}
+      style={{
+        position: "absolute",
+        left: 8,
+        top: "25%",
+        height: "50%",
+        zIndex: 2,
+        writingMode: "vertical-lr",
+        touchAction: "none",
+        direction: "rtl",
+        accentColor: "var(--dimos-desktop--primary--fg--info, currentColor)",
+      }}
+    />
   );
 }
 
@@ -149,6 +231,12 @@ function exposeForAutomation(viewer: {
       target: round(viewer.controls.target),
       fov: Math.round(viewer.camera.fov * 10) / 10,
     }),
+    raise(dz) {
+      viewer.camera.position.z += dz;
+      viewer.controls.target.z += dz;
+      viewer.controls.update();
+      viewer.requestRender();
+    },
     goTo: (eye, target, fov) =>
       glideTo(viewer, new THREE.Vector3(...eye), new THREE.Vector3(...target), fov),
     frame(idOrKey) {
@@ -242,6 +330,11 @@ function exposeForAutomation(viewer: {
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
         return (performance.now() - start) / frames;
       },
+      /** the drawn world's bounds [min, max] and how many items it holds */
+      worldBounds() {
+        const box = view.worldRoot ? new THREE.Box3().setFromObject(view.worldRoot) : new THREE.Box3();
+        return { min: box.min.toArray(), max: box.max.toArray(), items: view.worldRoot?.children.length ?? 0 };
+      },
       /** an item's origin (its base) on screen */
       itemOnScreen(id: string): [number, number] | null {
         const object = view.worldRoot?.children.find((o) => o.userData.itemId === id);
@@ -257,11 +350,15 @@ function exposeForAutomation(viewer: {
         const object = view.worldRoot?.children.find((o) => o.userData.itemId === id);
         if (!object) return null;
         viewer.camera.updateMatrixWorld();
-        const origin = object.getWorldPosition(new THREE.Vector3());
+        // what the gizmo is on: the item, or the pivot it follows
+        const gizmo = (globalThis as unknown as { dimWorldBuilderGizmo?: { controls: TransformControls; pose: PoseGizmo } })
+          .dimWorldBuilderGizmo;
+        const handle = (gizmo?.pose.enabled ? gizmo.pose.handle : gizmo?.controls.object) ?? object;
+        const origin = handle.getWorldPosition(new THREE.Vector3());
         const factor = origin.distanceTo(viewer.camera.position) *
           Math.min(1.9 * Math.tan((Math.PI * viewer.camera.fov) / 360) / viewer.camera.zoom, 7) / 4;
         const offset = new THREE.Vector3(...local).applyQuaternion(
-          object.getWorldQuaternion(new THREE.Quaternion()),
+          handle.getWorldQuaternion(new THREE.Quaternion()),
         )
           .multiplyScalar(factor);
         return toScreen(origin.add(offset));
@@ -293,9 +390,7 @@ function exposeForAutomation(viewer: {
           viewer.controls.update();
           viewer.requestRender();
         };
-        // again after the scene's own camera easing settles
         place();
-        setTimeout(place, 400);
       },
       state: () => getState(),
     },
@@ -320,6 +415,10 @@ function Lighting() {
     noticeRenderer(rendererName(renderer));
     const root = new THREE.Group();
     renderer.shadowMap.enabled = true;
+    // the sun and its shadow camera stay put: the shadow map is redrawn only when something in the world moves or loads
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    let shadowsOf = NaN;
     // variance shadow maps blur the map itself (a smooth, wide penumbra: a hazy, diffuse sun); PCF's 17 taps band when
     // spread that wide, and PCFSoft ignores the radius
     renderer.shadowMap.type = softShadows ? THREE.VSMShadowMap : THREE.PCFShadowMap;
@@ -390,6 +489,11 @@ function Lighting() {
     root.add(sky, fill, sun, sun.target, ground);
     // the sky stays centered on the camera
     const off = viewer.onFrame(({ camera }: { camera: THREE.Camera }) => {
+      const world = worldPose();
+      if (world !== shadowsOf) {
+        shadowsOf = world;
+        renderer.shadowMap.needsUpdate = true;
+      }
       sky.position.copy(camera.position);
       // the grid reaches a little past what the camera orbits, never far out where it can only alias
       gridFocus.value = Math.min(
@@ -421,6 +525,66 @@ function Lighting() {
     };
   }, [mode, softShadows, skyOn]);
   return null;
+}
+
+/** when most frames of a run of drawing miss the display's refresh, the costliest fancy feature still on goes off */
+function watchFrameDrops(
+  viewer: { onFrame(listener: () => void): () => void; canvas: HTMLCanvasElement },
+) {
+  let last = 0;
+  let refresh = Infinity;
+  let frames = 0;
+  let dropped = 0;
+  const judge = () => {
+    if (frames >= 2 && dropped * 2 > frames) {
+      const eased = easeRendering();
+      if (eased) {
+        toast({
+          title: "Rendering eased",
+          message: `${eased} off: frames were dropping (Fancy rendering turns it back on)`,
+        });
+      }
+    }
+    frames = 0;
+    dropped = 0;
+  };
+  // only drawing the user is waiting on counts: frames while a pointer is down (an orbit, a drag), no model loading
+  let held = false;
+  viewer.canvas.addEventListener("pointerdown", () => (held = true));
+  addEventListener("pointerup", () => {
+    held = false;
+    judge();
+  });
+  viewer.onFrame(() => {
+    const now = performance.now();
+    const gap = now - last;
+    last = now;
+    refresh = Math.min(refresh, gap);
+    if (!held || pendingLoads > 0) {
+      frames = 0;
+      dropped = 0;
+      return;
+    }
+    if (gap > 4 * refresh) return judge();
+    frames++;
+    if (gap > 2 * refresh) dropped++;
+  });
+}
+
+/** one number that changes when anything in the world moves, turns, scales, shows, hides, is added or finishes loading */
+function worldPose(): number {
+  const root = view.worldRoot;
+  if (!root) return 0;
+  let sum = loadsDone + root.children.length * 7919;
+  root.children.forEach((child, i) => {
+    const w = i + 1;
+    const { position: p, quaternion: q, scale: s } = child;
+    sum += w *
+      (p.x * 3 + p.y * 5 + p.z * 7 + q.x * 11 + q.y * 13 + q.z * 17 + q.w * 19 + s.x * 23 +
+        s.y * 29 + s.z * 31);
+    sum += child.visible ? w * 37 : 0;
+  });
+  return sum;
 }
 
 /** a 1 m checker for the viewer's ground, drawn once (two grays of the world's concrete) */
@@ -476,7 +640,7 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
     [],
   );
   const framed = useRef(-1);
-  const aoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const aoFrame = useRef(0);
   const aoByFloor = useRef(new Map<string, FloorAO>());
   const opened = useEditor((s) => s.opened);
   worldRef.current = world;
@@ -568,8 +732,15 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
       // the shared library materials recompile with or without their surface shaders
       for (const material of livelyMaterials()) material.needsUpdate = true;
     }
-    const style = { collisionColor: themeColor("var(--dimos-desktop--primary--fg--danger)"), showCollision, grass };
+    const style = {
+      collisionColor: themeColor("var(--dimos-desktop--primary--fg--danger)"),
+      spawnColor: themeColor("var(--dimos-desktop--primary--fg--info)"),
+      showCollision,
+      grass,
+    };
     for (const body of world.bodies) {
+      // spawn points are editing helpers, hidden in the viewer like the grid and floor tags
+      if (mode === "view" && body.kind === "spawn") continue;
       const object = bodyObject(body, assets, style, () => {
         live.viewer.requestRender();
         bake();
@@ -618,10 +789,11 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
         if (m && slabAO.has(m)) slabAO.set(m, shared);
       });
     }
-    // the floors' sky occlusion, re-baked shortly after the world (or a late-loading model) changes
+    // the floors' sky occlusion, baked once the world and every model and image it waits on have loaded (next frame)
     const bake = () => {
-      clearTimeout(aoTimer.current);
-      aoTimer.current = setTimeout(() => {
+      if (pendingLoads > 0) return;
+      cancelAnimationFrame(aoFrame.current);
+      aoFrame.current = requestAnimationFrame(() => {
         const start = performance.now();
         for (const floor of project.floors) {
           const slab = objects.get(`slab:${floor.id}`);
@@ -654,7 +826,7 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
           dimWorldBuilderAO: { ms: performance.now() - start, floors: aoByFloor.current },
         });
         live.viewer.requestRender();
-      }, 250);
+      });
     };
     // a different world was opened: frame all of it (once; an empty world is never framed later)
     const justOpened = framed.current !== opened;
@@ -669,9 +841,7 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
         live.viewer.controls.update();
         live.viewer.requestRender();
       };
-      // after the scene's own first camera placement
       place();
-      setTimeout(place, 400);
     } else if (justOpened && framedBodies.length) {
       // the items, not the (huge) floor slabs
       const bounds = new THREE.Box3();
@@ -687,9 +857,7 @@ function WorldLayer({ assets }: { assets: Record<string, MeshAsset> }) {
         live.viewer.controls.update();
         live.viewer.requestRender();
       };
-      // after the scene's own first camera placement
       frame();
-      setTimeout(frame, 400);
     }
     bake();
     live.viewer.requestRender();
@@ -756,7 +924,9 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
       if (state.navTool === "tag") {
         // stick a tag on whatever surface is under the click, facing out of it
         const surfaces = [...(objects()?.values() ?? [])].filter((o) => o.userData.pickable);
-        const hit = raycaster.intersectObjects(surfaces, true).find((h) => h.face);
+        const hit = raycaster.intersectObjects(surfaces, true).find((h) =>
+          h.face && !h.object.userData.container
+        );
         if (hit?.face) {
           const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
             .normalize();
@@ -780,11 +950,12 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
         return;
       }
       const pickable = [...(objects()?.values() ?? [])].filter((o) => o.userData.pickable);
-      const hit = raycaster.intersectObjects(pickable, true)[0];
+      const hit = pickHit(raycaster.intersectObjects(pickable, true));
       let node: THREE.Object3D | null = hit?.object ?? null;
       while (node && !node.userData.itemId) node = node.parent;
       // Shift adds to the selection (an empty click keeps it); Alt picks one member out of its group
       if (!node && e.shiftKey) return;
+      lastPick = node && hit ? { id: node.userData.itemId as string, point: hit.point.clone() } : null;
       select(node ? (node.userData.itemId as string) : null, { add: e.shiftKey, member: e.altKey });
     };
     const ndcOf = (e: MouseEvent) => {
@@ -799,7 +970,7 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
       viewer.scene.updateMatrixWorld();
       raycaster.setFromCamera(ndcOf(e), viewer.camera);
       const pickable = [...(objects()?.values() ?? [])].filter((o) => o.userData.pickable);
-      const hit = raycaster.intersectObjects(pickable, true)[0];
+      const hit = pickHit(raycaster.intersectObjects(pickable, true));
       let node: THREE.Object3D | null = hit?.object ?? null;
       while (node && !node.userData.itemId) node = node.parent;
       return node && hit ? { object: node, point: hit.point } : null;
@@ -817,6 +988,7 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
         target = sphere.center;
         const halfFov = THREE.MathUtils.degToRad(viewer.camera.fov) / 2;
         distance = Math.max(1.2, (sphere.radius / Math.sin(halfFov)) * 1.2);
+        lastPick = { id: under.object.userData.itemId as string, point: under.point.clone() };
         select(under.object.userData.itemId as string);
       } else {
         raycaster.setFromCamera(ndcOf(e), viewer.camera);
@@ -854,6 +1026,87 @@ function Picker({ objects }: { objects: () => Map<string, THREE.Group> | undefin
     };
   }, [viewer, objects]);
   return null;
+}
+
+/**
+ * uneven ground: an orbit pivots on the surface under the view's center, and the wheel or a pinch zooms toward the
+ * surface under the pointer, slowing as it nears it, so a hill or a pit no longer stops the zoom early or lets it pass
+ * through. A pan moves as fast as the camera is high above the active floor, whatever the drag starts on.
+ */
+function followSurface(viewer: {
+  canvas: HTMLCanvasElement;
+  camera: THREE.PerspectiveCamera;
+  controls: unknown;
+}) {
+  const controls = viewer.controls as {
+    target: THREE.Vector3;
+    zoomToCursor: boolean;
+    update(): void;
+  };
+  controls.zoomToCursor = true;
+  const raycaster = new THREE.Raycaster();
+  const shown = (object: THREE.Object3D | null): boolean => {
+    for (; object; object = object.parent) {
+      if (!object.visible || object.userData.ghosted || object.userData.container) return false;
+    }
+    return true;
+  };
+  // how far the surface under a screen point is, along that point's ray (the active floor's height when nothing's there)
+  const surfaceDistance = (clientX: number, clientY: number): number | null => {
+    const rect = viewer.canvas.getBoundingClientRect();
+    raycaster.setFromCamera(
+      new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      ),
+      viewer.camera,
+    );
+    const root = view.worldRoot;
+    if (root) {
+      root.updateMatrixWorld();
+      const hit = raycaster.intersectObject(root, true).find((h) => shown(h.object));
+      if (hit) return hit.distance;
+    }
+    const { floors, activeFloor } = getState().project;
+    const level = floors.find((f) => f.id === activeFloor)?.elevation ?? 0;
+    return raycaster.ray.distanceToPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -level));
+  };
+  // the pivot slides along the view's center line to that depth, so the picture doesn't move
+  const pivotAt = (distance: number | null) => {
+    if (distance === null || !(distance > viewer.camera.near)) return;
+    const along = controls.target.clone().sub(viewer.camera.position).normalize();
+    controls.target.copy(viewer.camera.position).addScaledVector(along, distance);
+    controls.update();
+  };
+  // a pan's speed follows the pivot's distance: put it as far as the camera is above the active floor, whatever is under the view
+  const floorHeight = (): number => {
+    const { floors, activeFloor } = getState().project;
+    const level = floors.find((f) => f.id === activeFloor)?.elevation ?? 0;
+    return Math.abs(viewer.camera.position.z - level);
+  };
+  const center = () => {
+    const rect = viewer.canvas.getBoundingClientRect();
+    return surfaceDistance(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  };
+  const touches = new Map<number, { x: number; y: number }>();
+  const host = viewer.canvas.parentElement ?? viewer.canvas;
+  // capture, on the parent: these run before OrbitControls' own listeners on the canvas
+  host.addEventListener("pointerdown", (e) => {
+    if (e.target !== viewer.canvas) return;
+    if (e.pointerType === "touch") touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) {
+      // a pinch zooms toward the point between the fingers
+      const [a, b] = [...touches.values()];
+      pivotAt(surfaceDistance((a.x + b.x) / 2, (a.y + b.y) / 2));
+    } else if (e.button === 0 && !e.shiftKey && touches.size <= 1) pivotAt(floorHeight());
+    else pivotAt(center());
+  }, { capture: true });
+  const lift = (e: PointerEvent) => touches.delete(e.pointerId);
+  host.addEventListener("pointerup", lift, { capture: true });
+  host.addEventListener("pointercancel", lift, { capture: true });
+  host.addEventListener("wheel", (e) => {
+    if (e.target === viewer.canvas) pivotAt(surfaceDistance(e.clientX, e.clientY));
+  }, { capture: true, passive: true });
 }
 
 /** OrbitControls' leftover inertia (private fields), cleared so a placed camera doesn't drift on */
@@ -1009,6 +1262,9 @@ function applyScale(item: Item, raw: Vec3): Item {
 }
 
 const round = (v: number, step = 0.05) => Math.max(step, Math.round(v / step) * step);
+
+/** where the last click landed on the item it selected, for a gizmo that can't sit at the item's origin */
+let lastPick: { id: string; point: THREE.Vector3 } | null = null;
 
 /** translate / rotate / scale handles on the selected item; commits once per drag (one undo step) */
 /** the selection outline: white lines on each selected mesh's creases and silhouette-making edges */
@@ -1258,7 +1514,7 @@ function Gizmo() {
         object.position.dot(UNIT[axis].clone().applyQuaternion(object.quaternion)) +
         object.scale.getComponent(axis) * anchor
       );
-      const step = `extend-${crypto.randomUUID()}`;
+      const step = `extend-${randomHex(12)}`;
       edit((p) => ({
         ...p,
         items: p.items.map((i) => (i.id === item.id ? posedFrom(object, i) : i)),
@@ -1347,8 +1603,35 @@ function Gizmo() {
       members.current = several.map((object) => ({ object, start: object.matrix.clone() }));
       attach(pivot.current);
     } else if (target && !drawing) {
-      members.current = [];
-      attach(target);
+      // an item whose origin lies outside its own shape (an imported scene's prim sits at the scene's origin) gets
+      // the gizmo at its shape's centre, on a pivot it follows, so the gizmo is on the thing and in view
+      const box = new THREE.Box3().setFromObject(target);
+      const center = box.isEmpty() ? null : box.getCenter(new THREE.Vector3());
+      const radius = box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length() / 2;
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(
+        new THREE.Matrix4().multiplyMatrices(viewer.camera.projectionMatrix, viewer.camera.matrixWorldInverse),
+      );
+      const origin = target.getWorldPosition(new THREE.Vector3());
+      if (center && (origin.distanceTo(center) > radius || !frustum.containsPoint(origin))) {
+        // where the click landed on it, else (picked from a list) its centre, else where the view's centre meets it
+        const look = new THREE.Raycaster();
+        look.setFromCamera(new THREE.Vector2(0, 0), viewer.camera);
+        const picked = lastPick && lastPick.id === target.userData.itemId ? lastPick.point : null;
+        const at = picked
+          ? picked
+          : frustum.containsPoint(center)
+          ? center
+          : look.intersectObject(target, true)[0]?.point ??
+            box.clampPoint((viewer.controls as unknown as { target: THREE.Vector3 }).target, new THREE.Vector3());
+        pivot.current.position.copy(at);
+        pivot.current.quaternion.identity();
+        pivot.current.scale.set(1, 1, 1);
+        members.current = [{ object: target, start: target.matrix.clone() }];
+        attach(pivot.current);
+      } else {
+        members.current = [];
+        attach(target);
+      }
     } else {
       controls.detach();
       pose.enabled = false;
@@ -1396,7 +1679,11 @@ function MoverPaths() {
     const points = mover.waypoints.map((w) => new THREE.Vector3(w[0], w[1], w[2] + lift + 0.05));
     if (mover.mode === "loop" && points.length > 2) points.push(points[0].clone());
     const root = new THREE.Group();
-    const color = themeColor(drawing ? "var(--dimos-desktop--primary--fg--warn)" : "var(--dimos-desktop--primary--fg--accent)");
+    const color = themeColor(
+      drawing
+        ? "var(--dimos-desktop--primary--fg--warn)"
+        : "var(--dimos-desktop--primary--fg--accent)",
+    );
     root.add(
       new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(points),
@@ -1487,12 +1774,12 @@ function FloorMarkers() {
       tag.textContent = `${floor.name} · ${floor.elevation.toFixed(1)} m${
         floor.slab ? "" : " · no slab"
       }`;
+      const chip = floor.id === active
+        ? `color: var(--dimos-desktop--solid--fg--normal);
+           background: color-mix(in srgb, var(--dimos-desktop--primary--fg--accent) 80%, var(--dimos-desktop--primary--fg--normal))`
+        : "color: white; background: rgba(40,44,52,.7)"; // theme-ok: inactive chips are dark over the 3D world in every theme
       tag.style.cssText =
-        `font: 500 11px system-ui; padding: 2px 6px; border-radius: 4px; pointer-events: none;
-        ${floor.id === active
-          ? `color: var(--dimos-desktop--solid--fg--normal);
-             background: color-mix(in srgb, var(--dimos-desktop--primary--fg--accent) 80%, var(--dimos-desktop--primary--fg--normal))`
-          : "color: white; background: rgba(40,44,52,.7)"}`; // theme-ok: kept: inactive chips are dark over the 3D world in every theme
+        `font: 500 11px system-ui; padding: 2px 6px; border-radius: 4px; pointer-events: none; ${chip}`;
       const label = new CSS2DObject(tag);
       label.position.set(x0, y0, z);
       root.add(label);
@@ -1510,7 +1797,7 @@ function FloorMarkers() {
   return null;
 }
 
-/** the nav test (mapping path, goals) and the spawn points, drawn over the world */
+/** the labels (the nav test's mapping path and goals among them), drawn over the world (spawn points are items) */
 function NavOverlay() {
   const project = useEditor((s) => s.project);
   const tool = useEditor((s) => s.navTool);
@@ -1519,29 +1806,17 @@ function NavOverlay() {
   useLayer(() => {
     const root = new THREE.Group();
     const lift = (floor: string) => project.floors.find((f) => f.id === floor)?.elevation ?? 0;
-    const spawnColor = themeColor("var(--dimos-desktop--primary--fg--info)");
-    for (const spawn of project.spawns) {
-      const arrow = new THREE.ArrowHelper(
-        new THREE.Vector3(Math.cos(spawn.yaw), Math.sin(spawn.yaw), 0),
-        new THREE.Vector3(
-          spawn.position[0],
-          spawn.position[1],
-          spawn.position[2] + lift(spawn.floor) + 0.05,
-        ),
-        0.7,
-        spawnColor,
-        0.25,
-        0.18,
-      );
-      root.add(arrow);
-    }
     // the labels: paths dashed, areas outlined (closed, with a faint fill), points as a pin; goals as a flag with
     // their reach ring; the selected one in the accent color
     for (const label of project.annotations ?? []) {
       const up = lift(label.floor) + 0.04;
       const chosen = label.id === selectedLabel || label.id === labelTarget;
       const color = themeColor(
-        chosen ? "var(--dimos-desktop--primary--fg--warn)" : label.tags.includes(NAV_GOAL) ? "var(--dimos-desktop--primary--fg--ok)" : "var(--dimos-desktop--primary--fg--accent)",
+        chosen
+          ? "var(--dimos-desktop--primary--fg--warn)"
+          : label.tags.includes(NAV_GOAL)
+          ? "var(--dimos-desktop--primary--fg--ok)"
+          : "var(--dimos-desktop--primary--fg--accent)",
       );
       const at = (p: Vec3) => new THREE.Vector3(p[0], p[1], p[2] + up);
       let anchor: THREE.Vector3 | null = null;
@@ -1612,12 +1887,13 @@ function NavOverlay() {
       if (anchor) {
         const tag = document.createElement("div");
         tag.textContent = label.label;
+        const warn = "var(--dimos-desktop--primary--fg--warn, #c80)"; // theme-ok: the theme's warn, a fallback where it has none
+        const chip = chosen
+          ? `color: var(--dimos-desktop--solid--fg--normal);
+             background: color-mix(in srgb, ${warn} 80%, var(--dimos-desktop--primary--fg--normal))`
+          : "color: white; background: rgba(40,44,52,.75)"; // theme-ok: inactive chips are dark over the 3D world in every theme
         tag.style.cssText =
-          `font: 500 11px system-ui; padding: 1px 5px; border-radius: 4px; pointer-events: none;
-          ${chosen
-            ? `color: var(--dimos-desktop--solid--fg--normal);
-               background: color-mix(in srgb, var(--dimos-desktop--primary--fg--warn) 80%, var(--dimos-desktop--primary--fg--normal))`
-            : "color: white; background: rgba(40,44,52,.75)"}`; // theme-ok: kept: inactive chips are dark over the 3D world in every theme
+          `font: 500 11px system-ui; padding: 1px 5px; border-radius: 4px; pointer-events: none; ${chip}`;
         const text = new CSS2DObject(tag);
         text.position.copy(anchor);
         root.add(text);
@@ -1636,9 +1912,25 @@ function NavOverlay() {
   return null;
 }
 
+/** with the camera buttons (so a phone, and the viewer, always have it): the colliders on or off */
+function CollisionButton() {
+  const showCollision = useEditor((s) => s.showCollision);
+  return (
+    <IconButton
+      icon="cube"
+      label={showCollision ? "Hide collision" : "Show collision (what the sim collides with)"}
+      title={showCollision ? "Hide collision" : "Show collision (what the sim collides with)"}
+      className="dr-scene-btn"
+      aria-pressed={showCollision}
+      onClick={() => setShowCollision(!showCollision)}
+      data-testid="collision-button"
+    />
+  );
+}
+
 /** viewer mode: the robot and its lidar, live from the running blueprint */
 function LiveRobot() {
-  const showLidar = useEditor((s) => s.showCollision);
+  const showLidar = useEditor((s) => s.showLidar);
   return (
     <>
       <TfFeed />

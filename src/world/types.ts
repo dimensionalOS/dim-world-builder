@@ -182,6 +182,41 @@ export interface MeshParams {
   asset: string;
 }
 
+/** a spawn point: the item's pose is the spot (sim2 mounts a robot's root there), its volume what fits */
+export interface SpawnParams {
+  volume: SpawnVolume;
+}
+
+/** a prim of an imported USD file, taken as an item: drawn from the import's display.glb, exported as an override */
+export interface UsdParams {
+  /** the import (Project.usdImports) it comes from */
+  import: string;
+  /** its path under the import's default prim ("Geometry/box_1") */
+  prim: string;
+  /** its node in the import's display.glb (geometry in the item's frame) */
+  node: string;
+  /** its pose when imported, world frame: the item's position/rotation/scale move it from here */
+  origin: { position: Vec3; rotation: Quat };
+  /** its bounding box in its own frame, when imported */
+  size: Vec3;
+  center: Vec3;
+}
+
+/** an imported USD file: a self-contained copy in the app's data, referenced by the world's scene */
+export interface UsdImport {
+  id: string;
+  /** the prim name it gets under the world's root */
+  name: string;
+  /** its root USD file (the copy) */
+  file: string;
+  /** row-major 4x4: its stage frame -> World Builder's (Z up, meters) */
+  correction: number[];
+  /** prims of it World Builder took over (its own items, spawn points...), inactive in the reference */
+  hidden: string[];
+  /** every prim of it that was offered as an item; one with no item now is inactive (deleted) */
+  prims: string[];
+}
+
 export interface MoverPath {
   /** world-frame points (z included); the item rides from one to the next */
   waypoints: Vec3[];
@@ -226,15 +261,28 @@ export type Item =
   | (ItemBase & { kind: "apriltag"; params: AprilTagParams })
   | (ItemBase & { kind: "light"; params: LightParams })
   // lies in the local y-z plane centered on position, facing local +x
-  | (ItemBase & { kind: "image"; params: ImageParams });
+  | (ItemBase & { kind: "image"; params: ImageParams })
+  | (ItemBase & { kind: "usd"; params: UsdParams })
+  // exported as a DimosSpawnAPI prim with its volume as a guide box; nothing to see or collide with in the sim
+  | (ItemBase & { kind: "spawn"; params: SpawnParams });
 
 export type ItemKind = Item["kind"];
 
+/** the box a spawn point accepts, in its own frame: whatever spawns there has to fit inside */
+export interface SpawnVolume {
+  /** full extents, meters */
+  size: Vec3;
+  /** the box's center from the spawn point */
+  offset: Vec3;
+}
+
+/** an older world's spawn point (Project.spawns); loading turns each into an item of kind "spawn" */
 export interface Spawn {
   name: string;
   floor: string;
   position: Vec3;
   yaw: number;
+  volume?: SpawnVolume;
 }
 
 /** a place the navigation stack is asked to reach */
@@ -263,7 +311,7 @@ export interface NavPlan {
 }
 
 /**
- * A labeled point, path or area on a floor, for tests and tools to read (exported as scene.json `annotations`). A nav
+ * A labeled point, path or area on a floor, for tests and tools to read (kept in the exported scene's layer data). A nav
  * test is a path tagged nav:mapping and points tagged nav:goal; other tests use other tags.
  */
 export interface Annotation {
@@ -288,6 +336,7 @@ export interface Project {
   name: string;
   floors: Floor[];
   items: Item[];
+  /** older worlds' spawn points: spawn points are items of kind "spawn" now (world/spawns.ts withSpawnItems) */
   spawns: Spawn[];
   /** the floor the editor adds to */
   activeFloor: string;
@@ -295,12 +344,41 @@ export interface Project {
   annotations?: Annotation[];
   /** the old navigation test (projects before annotations); loading turns it into annotations */
   nav?: NavPlan;
-  /** remembered camera views, for people and agents to look from again (exported as MuJoCo cameras) */
+  /** remembered camera views, for people and agents to look from again (exported as USD Camera prims) */
   views?: CameraView[];
   groups?: ItemGroup[];
+  /** USD files brought in, whose prims are items of kind "usd" */
+  usdImports?: UsdImport[];
+  /** roads and sidewalks as spline networks: built by the backend (POST /api/splines/build) and written into the
+   * world's USD (cooker/README_spline_builder.md) */
+  splines?: SplineNetwork;
 }
 
-/** a remembered camera: where it looks from and at; `key` is its readable id and its MuJoCo camera's name */
+/** a spline network's spec, as cooker/spline_builder/network.py builds it (the README has every field) */
+export interface SplineNetwork {
+  version: 1;
+  levels?: ("low" | "medium" | "high")[];
+  paths: SplinePath[];
+  nodes?: { id: string; at: [number, number]; radius?: number; arms: { path: string; end: "start" | "end" }[] }[];
+  joins?: { a: string; a_end: "start" | "end"; b: string; b_end: "start" | "end" }[];
+  attach?: { road: string; side: "right" | "left"; width: number; id?: string }[];
+}
+
+export interface SplinePath {
+  id: string;
+  kind: "road" | "sidewalk";
+  /** control points (x, y), a Catmull-Rom spline through them */
+  points: [number, number][];
+  /** one height, or one per control point */
+  z?: number | number[];
+  /** a road's { lanes, two_way, sides: [{ parking, bike, shoulder, curb: { kind: "gutter" | "lip", height } | null }] };
+   * a sidewalk's { width: [right, left], edges: [{ kind: "open" | "curb", height }] } */
+  profile: Record<string, unknown>;
+  /** width profiles: a band of a side, linear between keys along the path (meters) */
+  widths?: { at: number; side: 0 | 1; band?: "lane" | "parking" | "bike" | "shoulder" | "half"; value: number }[];
+}
+
+/** a remembered camera: where it looks from and at; `key` is its readable id and its Camera prim's name */
 export interface CameraView {
   key: string;
   name: string;
@@ -309,6 +387,13 @@ export interface CameraView {
   target: Vec3;
   /** vertical field of view, degrees */
   fov: number;
+}
+
+export interface AssetLevel {
+  name: string;
+  file: string;
+  triangles: number;
+  error: number;
 }
 
 /** A mesh the page and the exporter both know: a library asset or a cooked import. */
@@ -320,8 +405,16 @@ export interface MeshAsset {
   size: Vec3;
   /** where its files live, relative to the app: visual.glb, meta.json, visual_*.obj, hull_*.obj */
   base: string;
+  /** no thumb.png in its folder (the palette shows its name alone) */
+  noThumb?: boolean;
   visuals: { file: string; rgba: [number, number, number, number] }[];
   hulls: string[];
+  /** the GLB the editor draws it with, when not visual.glb (a library model's model.glb) */
+  display?: string;
+  /** a USD model it is (the model library): the export references this file instead of making one */
+  usd?: string;
+  /** its detail levels, finest first (cooker/levels.py): each a GLB, its triangles, how far (m) it strays from the finest */
+  levels?: AssetLevel[];
   license?: string;
   source?: string;
 }

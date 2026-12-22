@@ -1,10 +1,12 @@
 // World bodies -> three.js objects (Z up, like the viewer and MuJoCo). The same shapes the exporter writes.
 
+import { view } from "./palette.ts";
 import * as THREE from "three";
 import { grassOn } from "./nature.ts";
 import { type FloorAO, floorAO } from "./floor_ao.ts";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
+import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import type { Body, Shape, WorldLight } from "../world/geometry.ts";
 import type { FloorFinish, MeshAsset } from "../world/types.ts";
 
@@ -12,11 +14,44 @@ const gltfLoader = new GLTFLoader();
 const textureLoader = new THREE.TextureLoader();
 const textures = new Map<string, THREE.Texture>();
 
+/** how far away an error of `meters` looks smaller than one pixel of the view (so a coarser level looks the same there) */
+function beyondAPixel(meters: number): number {
+  if (meters <= 0) return 0;
+  const fov = ((view.camera?.get().fov ?? 50) * Math.PI) / 180;
+  const pixels = (globalThis.innerHeight || 800) * Math.min(2, globalThis.devicePixelRatio || 1);
+  return (meters * pixels) / (2 * Math.tan(fov / 2));
+}
+
+/** models and images still loading (each one's onLoaded runs after it stops counting) */
+export let pendingLoads = 0;
+/** how many have finished, ever (what's drawn changed) */
+export let loadsDone = 0;
+const finished = () => {
+  pendingLoads--;
+  loadsDone++;
+};
+function tracked<T>(load: Promise<T>): Promise<T> {
+  pendingLoads++;
+  return load.finally(finished);
+}
+function loadImage(url: string, onLoaded: () => void): THREE.Texture {
+  pendingLoads++;
+  return textureLoader.load(
+    url,
+    () => {
+      finished();
+      onLoaded();
+    },
+    undefined,
+    finished,
+  );
+}
+
 /** an image under files/ (AprilTags), loaded once, sharp pixels */
 function texture(path: string, onLoaded: () => void): THREE.Texture {
   let t = textures.get(path);
   if (!t) {
-    t = textureLoader.load(`files/${path}`, onLoaded);
+    t = loadImage(`files/${path}`, onLoaded);
     t.magFilter = THREE.NearestFilter;
     t.colorSpace = THREE.SRGBColorSpace;
     textures.set(path, t);
@@ -27,7 +62,7 @@ function texture(path: string, onLoaded: () => void): THREE.Texture {
 function photo(src: string, onLoaded: () => void): THREE.Texture {
   let t = textures.get(`photo:${src}`);
   if (!t) {
-    t = textureLoader.load(src, onLoaded);
+    t = loadImage(src, onLoaded);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
     textures.set(`photo:${src}`, t);
@@ -48,6 +83,76 @@ function loadGlb(url: string): Promise<THREE.Object3D> {
   return promise.then((scene) => scene.clone(true));
 }
 
+const usdScenes = new Map<string, Promise<THREE.Object3D>>();
+
+/** one prim of an imported USD file: a copy of its node in the import's display.glb (loaded once per import) */
+function loadUsdNode(importId: string, node: string): Promise<THREE.Object3D | null> {
+  const url = `files/usd/${encodeURIComponent(importId)}/display.glb`;
+  let promise = usdScenes.get(url);
+  if (!promise) {
+    promise = gltfLoader.loadAsync(url).then((gltf) => gltf.scene);
+    usdScenes.set(url, promise);
+  }
+  return promise.then((scene) => {
+    const found = scene.getObjectByName(node);
+    if (!found) return null;
+    const copy = found.clone(true);
+    copy.position.set(0, 0, 0);
+    copy.quaternion.identity();
+    copy.scale.set(1, 1, 1);
+    return copy;
+  });
+}
+
+// a see-through overlay's fill (a non-spawn editor handle's, an import's colliders')
+const OVERLAY_OPACITY = 0.25;
+
+const colliderEdges = new WeakMap<THREE.BufferGeometry, THREE.EdgesGeometry>();
+
+/** an imported prim's colliders (the sim's MuJoCo shapes, from the import's collision.glb, made on the first ask) as a
+ see-through fill (its near side, so layers stack less) with crisp edges, in the collision color; never picked */
+async function loadUsdColliders(
+  importId: string,
+  node: string,
+  color: THREE.Color,
+): Promise<THREE.Object3D | null> {
+  const url = `files/usd/${encodeURIComponent(importId)}/collision.glb`;
+  let promise = usdScenes.get(url);
+  if (!promise) {
+    promise = gltfLoader.loadAsync(url).then((gltf) => gltf.scene);
+    usdScenes.set(url, promise);
+  }
+  const found = (await promise).getObjectByName(node);
+  if (!found) return null;
+  const overlay = new THREE.Group();
+  const fill = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: OVERLAY_OPACITY,
+    depthWrite: false,
+  });
+  const line = new THREE.LineBasicMaterial({ color, depthWrite: false });
+  found.updateMatrixWorld(true);
+  const toNode = found.matrixWorld.clone().invert();
+  found.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const frame = toNode.clone().multiply(child.matrixWorld);
+    // edges are found once per collider mesh (a redraw of the world reuses them)
+    let edges = colliderEdges.get(child.geometry);
+    if (!edges) {
+      edges = new THREE.EdgesGeometry(child.geometry);
+      colliderEdges.set(child.geometry, edges);
+    }
+    for (const part of [new THREE.Mesh(child.geometry, fill), new THREE.LineSegments(edges, line)]) {
+      part.applyMatrix4(frame);
+      part.raycast = () => {};
+      part.renderOrder = 1;
+      overlay.add(part);
+    }
+  });
+  return overlay;
+}
+
 function loadObj(url: string): Promise<THREE.Object3D> {
   let promise = objCache.get(url);
   if (!promise) {
@@ -60,6 +165,8 @@ function loadObj(url: string): Promise<THREE.Object3D> {
 export interface WorldStyle {
   /** the overlay color for collision-only geometry */
   collisionColor: THREE.Color;
+  /** a spawn point's color (its container, edges and arrow) */
+  spawnColor: THREE.Color;
   showCollision: boolean;
   /** instanced grass blades on hills (visual only) */
   grass?: boolean;
@@ -566,6 +673,34 @@ export function bodyObject(
   const loadedVisuals = new Set<string>();
   for (const shape of body.shapes) {
     if (shape.role === "collision" && !style.showCollision) continue;
+    if (shape.usdNode) {
+      const holder = new THREE.Group();
+      holder.scale.set(...shape.usdNode.scale);
+      place(holder, shape);
+      group.add(holder);
+      tracked(loadUsdNode(shape.usdNode.import, shape.usdNode.node)).then((found) => {
+        if (!found) return;
+        found.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+          }
+        });
+        holder.add(found);
+        // its colliders on show: its look dims so they read through it
+        if (group.userData.ghosted || style.showCollision) ghost(found, true);
+        onLoaded();
+      }).catch(() => {});
+      if (style.showCollision) {
+        tracked(loadUsdColliders(shape.usdNode.import, shape.usdNode.node, style.collisionColor))
+          .then((overlay) => {
+            if (!overlay) return;
+            holder.add(overlay);
+            onLoaded();
+          }).catch(() => {});
+      }
+      continue;
+    }
     if (shape.meshFile) {
       const asset = assets[shape.meshFile.asset];
       if (!asset) continue;
@@ -574,7 +709,7 @@ export function bodyObject(
       place(holder, shape);
       group.add(holder);
       if (shape.role === "collision") {
-        loadObj(`${asset.base}/${shape.meshFile.file}`).then((hull) => {
+        tracked(loadObj(`${asset.base}/${shape.meshFile.file}`)).then((hull) => {
           hull.traverse((child) => {
             if (child instanceof THREE.Mesh) {
               child.material = new THREE.MeshBasicMaterial({
@@ -590,22 +725,34 @@ export function bodyObject(
           onLoaded();
         }).catch(() => {});
       } else if (!loadedVisuals.has(asset.id)) {
-        // one visual.glb carries every visual material of the asset
+        // one visual.glb carries every visual material of the asset; its coarser levels take over farther away
         loadedVisuals.add(asset.id);
-        loadGlb(`${asset.base}/visual.glb`).then((visual) => {
-          visual.traverse((child) => {
-            if (child instanceof THREE.Mesh) {
-              child.castShadow = true;
-              child.receiveShadow = true;
-              child.material = livelier(child.material);
-              if ((child.material as THREE.Material).userData.foliage) shadeCanopy(child.geometry);
-            }
-          });
-          holder.add(visual);
-          // it arrives after ghost() ran on the body
-          if (group.userData.ghosted) ghost(visual, true);
-          onLoaded();
-        }).catch(() => {});
+        const levels = asset.levels?.length
+          ? asset.levels
+          : [{ name: "high", file: asset.display ?? "visual.glb", triangles: 0, error: 0 }];
+        const grown = Math.max(...shape.meshFile.scale.map(Math.abs));
+        tracked(Promise.all(levels.map((level) => loadGlb(`${asset.base}/${level.file}`)))).then(
+          (loaded) => {
+            const lod = new THREE.LOD();
+            loaded.forEach((visual, i) => {
+              visual.traverse((child) => {
+                if (child instanceof THREE.Mesh) {
+                  child.castShadow = true;
+                  child.receiveShadow = true;
+                  child.material = livelier(child.material);
+                  if ((child.material as THREE.Material).userData.foliage) {
+                    shadeCanopy(child.geometry);
+                  }
+                }
+              });
+              lod.addLevel(visual, beyondAPixel(levels[i].error * grown));
+            });
+            holder.add(lod);
+            // it arrives after ghost() ran on the body
+            if (group.userData.ghosted) ghost(lod, true);
+            onLoaded();
+          },
+        ).catch(() => {});
       }
       continue;
     }
@@ -654,17 +801,32 @@ export function bodyObject(
     const geo = geometry(shape);
     if (!geo) continue;
     if (shape.role === "editor") {
+      // a spawn point shows in its own color; other handles in the collision color
+      const own = body.kind === "spawn";
+      const color = own ? style.spawnColor : style.collisionColor;
       const handle = new THREE.Mesh(
         geo,
         new THREE.MeshBasicMaterial({
-          color: style.collisionColor,
+          color,
           transparent: true,
-          opacity: 0.25,
+          opacity: own ? shape.rgba[3] : OVERLAY_OPACITY,
           depthWrite: false,
         }),
       );
       place(handle, shape);
       group.add(handle);
+      if (shape.container) {
+        handle.userData.container = true;
+        // crisp edges (not picked themselves: the fill is) and the spawn's name over its top
+        const edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(geo),
+          new THREE.LineBasicMaterial({ color }),
+        );
+        edges.raycast = () => {};
+        place(edges, shape);
+        group.add(edges);
+        group.add(containerLabel(body.label, shape));
+      }
       continue;
     }
     const mesh = shape.role === "collision"
@@ -760,8 +922,38 @@ function ghostMaterial(base: THREE.Material): THREE.Material {
   return made;
 }
 
+/** a container's name tag, over the middle of its top */
+function containerLabel(name: string, shape: Shape): CSS2DObject {
+  const tag = document.createElement("div");
+  tag.textContent = name;
+  const chip = "color: white; background: rgba(40,44,52,.7)"; // theme-ok: a white chip over the 3D world, in every theme
+  tag.style.cssText =
+    `font: 500 11px system-ui; padding: 2px 6px; border-radius: 4px; pointer-events: none; ${chip}; border-left: 3px solid var(--dimos-desktop--primary--fg--info)`;
+  const label = new CSS2DObject(tag);
+  label.position.set(shape.pos[0], shape.pos[1], shape.pos[2] + shape.size[2]);
+  return label;
+}
+
+/** the first hit a click means: past a container's fill to whatever inside it the ray also hits */
+export function pickHit(hits: THREE.Intersection[]): THREE.Intersection | undefined {
+  const first = hits[0];
+  if (!first?.object.userData.container) return first;
+  const box = (first.object as THREE.Mesh).geometry.boundingBox ??
+    ((first.object as THREE.Mesh).geometry.computeBoundingBox(), (first.object as THREE.Mesh).geometry.boundingBox!);
+  const inside = hits.find((h) =>
+    !h.object.userData.container && box.containsPoint(first.object.worldToLocal(h.point.clone()))
+  );
+  return inside ?? first;
+}
+
 export function disposeObject(object: THREE.Object3D) {
   object.traverse((child) => {
+    // a label's own "removed" handler only runs when it, not its body, is taken out of the scene
+    if (child instanceof CSS2DObject) child.element.remove();
+    if (child instanceof THREE.LineSegments) {
+      child.geometry.dispose();
+      (child.material as THREE.Material).dispose();
+    }
     if (child instanceof THREE.Mesh) {
       child.geometry.dispose();
       const materials = Array.isArray(child.material) ? child.material : [child.material];

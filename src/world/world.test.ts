@@ -9,7 +9,9 @@ import {
   roomShapes,
   stairsShapes,
 } from "./geometry.ts";
-import { toScene } from "./mjcf.ts";
+import { usdDescription } from "./usd.ts";
+import { importItems, type Inspected, projectFromInspected } from "./usd_read.ts";
+import { DEFAULT_SPAWN_VOLUME, spawnNames, withSpawnItems } from "./spawns.ts";
 import { moverPose } from "./movers.ts";
 import type { Vec3 } from "./types.ts";
 import {
@@ -27,6 +29,10 @@ import { defaultGrate } from "./defaults.ts";
 import { climbing, coveringSlab, openingAbove } from "./stairs_fit.ts";
 import { exportAnnotations, withAnnotations } from "./annotations.ts";
 import { cameraLookAt } from "./geometry.ts";
+
+const machine = { assetDirs: {}, texture: (path: string) => `/app/assets/${path}` };
+const describe_ = (project: Parameters<typeof usdDescription>[0]) =>
+  usdDescription(project, {}, machine);
 
 describe("rooms", () => {
   it("leaves a gap the door's width in its wall", () => {
@@ -113,23 +119,150 @@ describe("hills", () => {
   });
 });
 
-describe("export", () => {
-  it("names every body as a scene entity, hides collision-only geometry, and lists movers", () => {
-    const world = buildWorld(testCourse(), {});
-    const scene = toScene(world, "course");
-    const json = scene.sceneJson as {
-      entities: Record<string, unknown>;
-      spawns: Record<string, unknown>;
-      hidden_geom_groups: number[];
-      movers: unknown[];
+describe("USD description", () => {
+  it("writes every item as a body carrying the item, floor slabs as generated, movers with their path", () => {
+    const project = testCourse();
+    const desc = describe_(project);
+    const world = buildWorld(withSpawnItems(project), {});
+    const spawnBodies = world.bodies.filter((b) => b.kind === "spawn").length;
+    expect(desc.bodies).toHaveLength(world.bodies.length - spawnBodies);
+    expect(desc.bodies.filter((b) => b.generated === "slab").length).toBeGreaterThan(0);
+    expect(desc.bodies.filter((b) => b.item).every((b) => b.item!.id)).toBe(true);
+    expect(desc.bodies.filter((b) => b.mover)).toHaveLength(1);
+    expect(desc.bodies.flatMap((b) => b.shapes).some((s) => s.type === "hfield")).toBe(true);
+    // the project's own data, minus what lives on prims
+    expect(desc.project).not.toHaveProperty("items");
+    expect(desc.root).toBe("nav_test_course");
+  });
+  it("turns old spawn points into spawn items, written as spawn prims with a volume", () => {
+    const desc = describe_(testCourse());
+    expect(desc.spawns.map((s) => s.name)).toEqual([
+      "wall_lane",
+      "box_lane",
+      "mover_lane",
+      "stairs_lane",
+      "upstairs",
+    ]);
+    expect(desc.spawns[0].volume).toEqual(DEFAULT_SPAWN_VOLUME);
+    expect(desc.spawns[0].data.kind).toBe("spawn");
+  });
+});
+
+describe("spawn points", () => {
+  it("are items: a new world has one, an editor-only volume box and arrow, nothing in the sim", () => {
+    const project = emptyProject("spawns");
+    const spawn = project.items.find((i) => i.kind === "spawn")!;
+    expect(spawn.name).toBe("start");
+    const body = buildWorld(project, {}).bodies.find((b) => b.itemId === spawn.id)!;
+    expect(body.shapes.every((s) => s.role === "editor")).toBe(true);
+    // a box's size is its half extents
+    expect(body.shapes[0].size).toEqual(DEFAULT_SPAWN_VOLUME.size.map((v) => v / 2));
+    expect(describe_(project).bodies.some((b) => b.item?.id === spawn.id)).toBe(false);
+  });
+  it("draw their volume as a container (the arrow isn't one, nor is any other item's shape)", () => {
+    const project = emptyProject("spawns");
+    const world = buildWorld(project, {});
+    const spawn = world.bodies.find((b) => b.kind === "spawn")!;
+    expect(spawn.shapes.map((s) => !!s.container)).toEqual([true, false, false]);
+    expect(world.bodies.filter((b) => b.kind !== "spawn").flatMap((b) => b.shapes).some((s) => s.container))
+      .toBe(false);
+  });
+  it("get unique valid prim names", () => {
+    const project = emptyProject("spawns");
+    const base = project.items[0] as Extract<typeof project.items[0], { kind: "spawn" }>;
+    const names = spawnNames([
+      base,
+      { ...base, id: "b", name: "start" },
+      { ...base, id: "c", name: "2nd dock!" },
+    ]);
+    expect([...names.values()]).toEqual(["start", "start_2", "spawn_2nd_dock"]);
+  });
+  it("come back from a USD file: World Builder's own as they were, anyone's as new items with their volume", () => {
+    const inspected: Inspected = {
+      root: "x",
+      project: null,
+      items: [],
+      spawns: [
+        {
+          name: "main",
+          position: [1, 2, 0],
+          yaw: 0,
+          rotation: [0, 0, 0, 1],
+          volume: { size: [1, 1, 2], offset: [0, 0, 1] },
+          data: null,
+        },
+      ],
+      views: [],
+      imports: [],
+      others: [],
+      taken: ["spawns/main"],
     };
-    expect(Object.keys(json.entities)).toHaveLength(world.bodies.length);
-    expect(json.spawns.default).toBeDefined();
-    expect(json.hidden_geom_groups).toEqual([3]);
-    expect(json.movers).toHaveLength(1);
-    expect(scene.xml).toContain('mocap="true"');
-    expect(scene.xml).toContain("<hfield name=");
-    expect(scene.xml).toContain('type="skybox"');
+    const project = projectFromInspected(inspected, "theirs", () => "new1");
+    expect(project.items).toEqual([expect.objectContaining({
+      id: "new1",
+      kind: "spawn",
+      name: "main",
+      position: [1, 2, 0],
+      params: { volume: { size: [1, 1, 2], offset: [0, 0, 1] } },
+    })]);
+    // someone else's scene brings its floor: no ground slab
+    expect(project.floors[0].slab).toBeUndefined();
+  });
+});
+
+describe("USD imports", () => {
+  it("offer each prim as an item at its pose, and export each kept item as a move of its prim", () => {
+    const meta = {
+      file: "/data/usd_imports/office_1/usd/scene.usda",
+      name: "office",
+      source: "/scenes/office.usda",
+      correction: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+      hidden: [],
+      prims: [
+        {
+          prim: "Geometry/desk",
+          name: "desk",
+          node: "p0",
+          origin: {
+            position: [1, 2, 0] as Vec3,
+            rotation: [0, 0, 0, 1] as [number, number, number, number],
+          },
+          size: [1, 1, 1] as Vec3,
+          center: [0, 0, 0.5] as Vec3,
+        },
+        {
+          prim: "Geometry/chair",
+          name: "chair",
+          node: "p1",
+          origin: {
+            position: [3, 2, 0] as Vec3,
+            rotation: [0, 0, 0, 1] as [number, number, number, number],
+          },
+          size: [1, 1, 1] as Vec3,
+          center: [0, 0, 0.5] as Vec3,
+        },
+      ],
+    };
+    let n = 0;
+    const { record, items } = importItems("office_1", meta, "ground", 0, () => `i${n++}`);
+    expect(record.prims).toEqual(["Geometry/desk", "Geometry/chair"]);
+    expect(items.map((i) => i.position)).toEqual([[1, 2, 0], [3, 2, 0]]);
+    const project = { ...emptyProject("with_import"), usdImports: [record] };
+    // the chair deleted, the desk moved
+    project.items = [...project.items, { ...items[0], position: [5, 2, 0] as Vec3 }];
+    const desc = describe_(project);
+    expect(desc.imports).toHaveLength(1);
+    expect(desc.imports[0].prims).toEqual(["Geometry/desk", "Geometry/chair"]);
+    expect(desc.imports[0].items.map((i) => [i.prim, i.pos])).toEqual([["Geometry/desk", [
+      5,
+      2,
+      0,
+    ]]]);
+    // an imported prim is the file's, not a body World Builder writes
+    expect(desc.bodies.some((b) => b.item?.kind === "usd")).toBe(false);
+    // its key is its prim's name while free (hydrant_obj0078, not hydrant_obj0078_1)
+    const keyed = keyedProject({ ...project, items: [...items, { ...items[0], id: "again" }] }).items;
+    expect(keyed.filter((i) => i.kind === "usd").map((i) => i.key)).toEqual(["desk", "chair", "desk_1"]);
   });
 });
 
@@ -203,7 +336,7 @@ describe("openings, holes, stairs styles, tags", () => {
   });
 });
 
-it("a light item exports as a MuJoCo light on its body, with no geoms", () => {
+it("a light item exports its light on its body, with no collision", () => {
   const project = emptyProject("lit");
   project.items = [
     makeItem("light", { ...defaultLight(), type: "spot", shadows: true }, {
@@ -212,23 +345,20 @@ it("a light item exports as a MuJoCo light on its body, with no geoms", () => {
       position: [1, 2, 2.5],
     }),
   ];
-  const { xml } = toScene(buildWorld(project, {}), "lit");
-  const lamp = xml.match(/<body name="lamp[^"]*"[\s\S]*?<\/body>/)![0];
-  expect(lamp).toMatch(/<light [^>]*cutoff="40"[^>]*\/>/);
-  expect(lamp).toMatch(/castshadow="true"/);
-  expect(lamp).not.toMatch(/<geom/);
+  const lamp = describe_(project).bodies.find((b) => b.item?.kind === "light")!;
+  expect(lamp.lights).toEqual([
+    expect.objectContaining({ type: "spot", angle: 40, shadows: true }),
+  ]);
+  expect(lamp.shapes.every((s) => s.role !== "both" && s.role !== "collision")).toBe(true);
 });
 
 describe("remembered views", () => {
-  it("export as fixed MuJoCo cameras named by key, looking at their target", () => {
+  it("export as cameras named by key", () => {
     const project = emptyProject("views");
     project.views = [{ key: "front", name: "Front", eye: [0, -5, 2], target: [0, 0, 2], fov: 45 }];
-    const { xml, viewsJson } = toScene(buildWorld(project, {}), "views");
-    // looking down +y: right is +x, up is +z
-    expect(xml).toContain('<camera name="front" pos="0 -5 2" xyaxes="1 0 0 0 0 1" fovy="45"/>');
-    expect((viewsJson as { views: { camera: string }[] }).views.map((v) => v.camera)).toEqual([
-      "front",
-    ]);
+    expect(describe_(project).views?.map((v) => v.key)).toEqual(["front"]);
+    // the editor's frame for it: looking down +y, right is +x, up is +z
+    expect(cameraLookAt([0, -5, 2], [0, 0, 2])).toEqual([1, 0, 0, 0, 0, 1]);
   });
   it("looks straight down without a degenerate frame", () => {
     const axes = cameraLookAt([0, 0, 10], [0, 0, 0]);
@@ -296,8 +426,8 @@ describe("drain grates", () => {
   });
 });
 
-describe("hill look in the export", () => {
-  it("gives a hill the speckled grass material, keeping its heights", () => {
+describe("hills in the export", () => {
+  it("keep their height field, for the USD writer to make a surface and collision prisms of", () => {
     const project = emptyProject("grass");
     project.items = [
       makeItem("hill", defaultHill(), {
@@ -306,16 +436,10 @@ describe("hill look in the export", () => {
         position: [0, 0, 0],
       }),
     ];
-    const world = buildWorld(project, {});
-    const { xml } = toScene(world, "grass");
-    expect(xml).toMatch(/<texture name="grass_0" type="2d" builtin="flat"[^>]*mark="random"/);
-    expect(xml).toMatch(/type="hfield" hfield="[^"]+" material="grass_0"/);
-    const shape = world.bodies.flatMap((b) => b.shapes).find((s) => s.type === "hfield")!;
-    expect(xml).toContain(
-      `elevation="${
-        shape.hfield!.elevation.map((v) => String(Math.round(v * 1e6) / 1e6)).join(" ")
-      }"`,
-    );
+    const hill = describe_(project).bodies.find((b) => b.item?.kind === "hill")!;
+    const shape = hill.shapes.find((s) => s.type === "hfield")!;
+    expect(shape.hfield!.elevation.length).toBe(shape.hfield!.nrow * shape.hfield!.ncol);
+    expect(shape.role).toBe("both");
   });
 });
 
@@ -407,7 +531,7 @@ describe("the floor above stairs", () => {
 });
 
 describe("image items", () => {
-  it("are an editor-only picture plane: no geom in scene.xml", () => {
+  it("are an editor-only picture plane: nothing to see or collide with in the export", () => {
     const project = emptyProject("photo");
     project.items.push({
       id: "img1",
@@ -428,7 +552,8 @@ describe("image items", () => {
       opacity: 1,
       doubleSided: true,
     });
-    expect(toScene(world, "photo").xml).not.toMatch(/<geom[^>]*photo/i);
+    const kept = describe_(project).bodies.find((b) => b.item?.id === "img1")!;
+    expect(kept.shapes.every((s) => s.role === "editor")).toBe(true);
   });
 });
 
