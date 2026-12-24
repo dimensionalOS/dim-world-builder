@@ -1774,11 +1774,12 @@ function FloorMarkers() {
       tag.textContent = `${floor.name} · ${floor.elevation.toFixed(1)} m${
         floor.slab ? "" : " · no slab"
       }`;
-      const chip = "color: white; background: rgba(40,44,52,.7)"; // theme-ok: a white chip over the 3D world, in every theme
+      const chip = floor.id === active
+        ? `color: var(--dimos-desktop--solid--fg--normal);
+           background: color-mix(in srgb, var(--dimos-desktop--primary--fg--accent) 80%, var(--dimos-desktop--primary--fg--normal))`
+        : "color: white; background: rgba(40,44,52,.7)"; // theme-ok: inactive chips are dark over the 3D world in every theme
       tag.style.cssText =
-        `font: 500 11px system-ui; padding: 2px 6px; border-radius: 4px; pointer-events: none; ${chip};${
-          floor.id === active ? " background: var(--dimos-desktop--primary--fg--accent)" : ""
-        }`;
+        `font: 500 11px system-ui; padding: 2px 6px; border-radius: 4px; pointer-events: none; ${chip}`;
       const label = new CSS2DObject(tag);
       label.position.set(x0, y0, z);
       root.add(label);
@@ -1886,12 +1887,13 @@ function NavOverlay() {
       if (anchor) {
         const tag = document.createElement("div");
         tag.textContent = label.label;
-        const chip = "color: white; background: rgba(40,44,52,.75)"; // theme-ok: a white chip over the 3D world, in every theme
         const warn = "var(--dimos-desktop--primary--fg--warn, #c80)"; // theme-ok: the theme's warn, a fallback where it has none
+        const chip = chosen
+          ? `color: var(--dimos-desktop--solid--fg--normal);
+             background: color-mix(in srgb, ${warn} 80%, var(--dimos-desktop--primary--fg--normal))`
+          : "color: white; background: rgba(40,44,52,.75)"; // theme-ok: inactive chips are dark over the 3D world in every theme
         tag.style.cssText =
-          `font: 500 11px system-ui; padding: 1px 5px; border-radius: 4px; pointer-events: none; ${chip};${
-            chosen ? ` background: ${warn}` : ""
-          }`;
+          `font: 500 11px system-ui; padding: 1px 5px; border-radius: 4px; pointer-events: none; ${chip}`;
         const text = new CSS2DObject(tag);
         text.position.copy(anchor);
         root.add(text);
