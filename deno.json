@@ -8,7 +8,8 @@
     "check": "deno check src/ vite.config.ts tools/esm_fetch.ts && deno check --config backend/deno.json backend/main.ts",
     "serve": "deno run -A --watch backend/main.ts --port 8787",
     "examples": "deno run -A tools/export_example.ts",
-    "update-hashes": "deno run -A tools/update_hashes.ts"
+    "update-hashes": "deno run -A tools/update_hashes.ts",
+    "check-locks": "deno run -A --no-lock tools/check_locks.ts"
   },
   "imports": {
     "react": "npm:react@^19.2.0",

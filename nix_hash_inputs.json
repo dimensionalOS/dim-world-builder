@@ -1,0 +1,8 @@
+{
+  "frontendModules": {
+    "aarch64-darwin": "62e59293a0b667d8445435ab66132109e8d0bfed93d6b23ebc579ddc3c1f7915",
+    "aarch64-linux": "62e59293a0b667d8445435ab66132109e8d0bfed93d6b23ebc579ddc3c1f7915",
+    "x86_64-linux": "62e59293a0b667d8445435ab66132109e8d0bfed93d6b23ebc579ddc3c1f7915"
+  },
+  "frontendEsm": "d95764693e2e60a47d83bc54ef49ecac83520c25926fafa3f8466a2d247d0dd8"
+}
